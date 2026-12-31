@@ -1,10 +1,19 @@
 // Abre la app ya instalada y comprueba que saca los acordes y que abre el micro.
-const { _electron } = require('../escritorio/node_modules/playwright-core');
+// Se arranca como un programa normal y Playwright se conecta desde fuera: su lanzador de Electron
+// se atasca en el primer arranque cuando la página va aislada (COOP), aunque la app funcione.
+const { chromium } = require('../escritorio/node_modules/playwright-core'), { spawn } = require('child_process');
+const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const app = await _electron.launch({ executablePath: process.argv[2], args: ['--use-fake-device-for-media-stream'] });
-  const p = await app.firstWindow();
+  const app = spawn(process.argv[2], ['--remote-debugging-port=' + PUERTO, '--use-fake-device-for-media-stream'], { stdio: 'inherit' });
+  let p;
+  for (let i = 0; i < 60 && !p; i++) {
+    await espera(1000);
+    const paginas = await fetch(`http://127.0.0.1:${PUERTO}/json`).then(r => r.json()).catch(() => []);
+    if (paginas.some(x => x.url === 'app://mozart/')) p = (await chromium.connectOverCDP(`http://127.0.0.1:${PUERTO}`)).contexts()[0].pages()[0];
+  }
+  if (!p) throw new Error('La ventana no se abre');
   await p.waitForFunction(() => document.getElementById('key').textContent === 'Tonalidad: Sol mayor', null, { timeout: 60000 });
-  console.log('OK: analiza el ejemplo, versión', await app.evaluate(({ app }) => app.getVersion()));
+  console.log('OK: analiza el ejemplo, versión', await p.evaluate(() => navigator.userAgent.match(/acordes-al-oido\/(\S+)/)?.[1]));
   await p.click('#mic');
   await p.waitForFunction(() => document.getElementById('mic').textContent === 'Parar', null, { timeout: 30000 });
   console.log('OK: el micro se abre');
@@ -16,5 +25,6 @@ const { _electron } = require('../escritorio/node_modules/playwright-core');
   await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 120000 });
   console.log('OK: separa las pistas en', (Date.now() - t) / 1000, 's, varios hilos:', await p.evaluate(() => crossOriginIsolated));
   await p.screenshot({ path: 'windows.png' });
-  await app.close();
+  app.kill();
+  process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
