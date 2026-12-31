@@ -48,7 +48,9 @@ public class MainActivity extends Activity {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
         if (!HOST.equals(r.getUrl().getHost())) return null;
         try {
-          if ("/".equals(r.getUrl().getPath())) return new WebResourceResponse("text/html", "utf-8", pagina());
+          String p = String.valueOf(r.getUrl().getPath());
+          if (p.equals("/")) return new WebResourceResponse("text/html", "utf-8", pagina());
+          if (p.matches("/pistas/[\\w.-]+")) return new WebResourceResponse(p.endsWith("js") ? "text/javascript" : p.endsWith(".wasm") ? "application/wasm" : "application/octet-stream", null, getAssets().open(p.substring(1)));
         } catch (IOException e) { /* sigue abajo */ }
         return new WebResourceResponse("text/plain", "utf-8", 404, "No existe", null, null);
       }

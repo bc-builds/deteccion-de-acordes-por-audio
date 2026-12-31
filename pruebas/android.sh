@@ -6,12 +6,23 @@ adb install -r "$1"
 adb shell pm grant $P android.permission.RECORD_AUDIO
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
-espera() { for _ in $(seq 25); do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sdcard/u.xml > ui.xml && grep -q "$1" ui.xml && return; sleep 3; done; adb exec-out screencap -p > android.png; echo "No aparece: $1"; adb logcat -d | grep -iE "AndroidRuntime|chromium" | tail -30; exit 1; }
+espera() { for _ in $(seq 50); do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sdcard/u.xml > ui.xml && grep -q "$1" ui.xml && return; sleep 3; done; adb exec-out screencap -p > android.png; echo "No aparece: $1"; adb logcat -d | grep -iE "AndroidRuntime|chromium" | tail -30; exit 1; }
 espera 'Tonalidad: Sol mayor'
 echo "OK: analiza el ejemplo"
-# Pulsa Escuchar
-read -r x1 y1 x2 y2 < <(grep -oE 'text="Escuchar"[^>]*bounds="[^"]+"' ui.xml | head -1 | grep -oE 'bounds=.*' | grep -oE '[0-9]+' | tr '\n' ' '; echo)
-adb shell input tap $(((x1+x2)/2)) $(((y1+y2)/2))
+pulsa() { # toca el elemento con ese texto
+  read -r x1 y1 x2 y2 < <(grep -oE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" ui.xml | head -1 | grep -oE 'bounds=.*' | grep -oE '[0-9]+' | tr '\n' ' '; echo)
+  adb shell input tap $(((x1+x2)/2)) $(((y1+y2)/2))
+}
+pulsa Pistas
+espera 'text="Separar pistas"'
+adb shell input swipe 500 1500 500 900 300; sleep 1
+espera 'text="Separar pistas"'
+pulsa 'Separar pistas'
+espera 'text="Mezclador"'
+echo "OK: separa las pistas"
+adb exec-out screencap -p > android.png
+adb shell input swipe 500 700 500 1900 300; sleep 1
+espera 'text="Escuchar"'
+pulsa Escuchar
 espera 'text="Parar"'
 echo "OK: el micro se abre"
-adb exec-out screencap -p > android.png

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app">Acordes al oído</string>
+  <string name="app">Mozart</string>
   <style name="Tema" parent="android:Theme.Material.NoActionBar">
-    <item name="android:statusBarColor">#c42d27</item>
-    <item name="android:windowBackground">@color/rojo</item>
+    <item name="android:statusBarColor">#131116</item>
+    <item name="android:navigationBarColor">#0d0c0f</item>
+    <item name="android:windowBackground">@color/fondo</item>
   </style>
-  <color name="rojo">#c42d27</color>
+  <color name="fondo">#131116</color>
 </resources>

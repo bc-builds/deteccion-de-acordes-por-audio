@@ -2,28 +2,29 @@
   "name": "acordes-al-oido",
   "version": "1.0.0",
   "private": true,
-  "description": "Saca los acordes de una canción de oído",
+  "description": "Acordes, pistas y metrónomo para practicar guitarra",
   "author": "bc-builds",
   "main": "main.js",
   "scripts": {
-    "prepara": "node -e \"require('fs').copyFileSync('../index.html','index.html')\"",
+    "prepara": "node -e \"const f=require('fs');f.copyFileSync('../index.html','index.html');f.cpSync('../pistas','pistas',{recursive:true})\"",
     "start": "npm run prepara && electron .",
     "instalador": "npm run prepara && electron-builder --win nsis --x64 --publish never"
   },
   "build": {
     "appId": "io.github.bcbuilds.acordes",
-    "productName": "Acordes al oído",
+    "productName": "Mozart",
     "files": [
       "main.js",
-      "index.html"
+      "index.html",
+      "pistas/**"
     ],
     "win": {
-      "executableName": "acordes"
+      "executableName": "mozart"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Acordes-al-oido-Windows.${ext}",
+      "artifactName": "Mozart-Windows.${ext}",
       "createDesktopShortcut": "always"
     },
     "publish": {
