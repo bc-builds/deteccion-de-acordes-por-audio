@@ -170,7 +170,7 @@ async function run(x,sr,blob,ttl,done){const id=++job;const r=await E.analyze(x,
 function stop(){if(!live)return;clearInterval(live.iv);live.st.getTracks().forEach(t=>t.stop());live.ctx.close();live=null;$('mic').textContent='Escuchar';$('mic').setAttribute('aria-pressed',false);$('lvl').hidden=true;msg(segs.some(s=>!s.c.n)?'Listo. Toca un acorde para ver su posición.':'No he oído acordes. Prueba a subir el volumen.')}
 async function listen(){const id=++job;msg('Pidiendo permiso para el micro…');let st;
   try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
-  catch(e){msg(e&&e.name==='NotFoundError'?'No encuentro ningún micrófono.':'No tengo acceso al micro. Si acabas de darme permiso, pulsa otra vez. En la app móvil no funciona: abre la página en el navegador o carga un archivo.');return}
+  catch(e){msg(e&&e.name==='NotFoundError'?'No encuentro ningún micrófono.':'claude' in window?'No tengo acceso al micro. Si acabas de darme permiso, pulsa otra vez. En la app móvil no funciona: abre la página en el navegador o carga un archivo.':'No tengo acceso al micro. Dale permiso a la app en los ajustes de tu aparato y pulsa otra vez, o carga una canción.');return}
   if(id!==job||live){st.getTracks().forEach(t=>t.stop());return}
   const ctx=new AudioContext();await ctx.resume();const A=new E.Analyzer(ctx.sampleRate),an=ctx.createAnalyser();an.fftSize=Math.min(32768,A.n);
   ctx.createMediaStreamSource(st).connect(an);const buf=new Float32Array(A.n),part=an.fftSize<A.n?new Float32Array(an.fftSize):buf;

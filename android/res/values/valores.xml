@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app">Acordes al oído</string>
+  <style name="Tema" parent="android:Theme.Material.NoActionBar">
+    <item name="android:statusBarColor">#c42d27</item>
+    <item name="android:windowBackground">@color/rojo</item>
+  </style>
+  <color name="rojo">#c42d27</color>
+</resources>

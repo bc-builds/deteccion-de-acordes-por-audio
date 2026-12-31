@@ -1,0 +1,74 @@
+name: Instaladores
+# Cada cambio en main construye, prueba y publica una versión nueva.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+concurrency: { group: instaladores }
+permissions: { contents: read }
+jobs:
+  motor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node pruebas/motor.js
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: escritorio
+      - run: npm version 1.0.${{ github.run_number }} --no-git-tag-version && npm run instalador
+        working-directory: escritorio
+      - name: Instala y prueba
+        shell: pwsh
+        run: |
+          Start-Process -Wait escritorio\dist\Acordes-al-oido-Windows.exe /S
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter acordes.exe | Select-Object -First 1
+          if (-not $exe) { throw 'No se ha instalado' }
+          node pruebas/windows.js $exe.FullName
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            escritorio/dist/Acordes-al-oido-Windows.exe
+            escritorio/dist/Acordes-al-oido-Windows.exe.blockmap
+            escritorio/dist/latest.yml
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash android/construir.sh ${{ github.run_number }}
+      - name: Prueba en un emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$(ls -d $ANDROID_HOME/cmdline-tools/*/bin | tail -1):$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          IMG='system-images;android-35;google_apis;x86_64'
+          (yes || true) | sdkmanager --install emulator platform-tools "$IMG" > /dev/null
+          echo no | avdmanager create avd -n prueba -k "$IMG" -d pixel_6
+          emulator -avd prueba -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect > emulador.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 15
+          bash pruebas/android.sh android/salida/Acordes-al-oido-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: android/salida/Acordes-al-oido-Android.apk, if-no-files-found: error }
+  publicar:
+    needs: [motor, windows, android]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: listo, merge-multiple: true }
+      - run: gh release create "v1.0.$N" listo/* index.html --target "$GITHUB_SHA" --title "Acordes al oído 1.0.$N" --notes "**Windows:** descarga el .exe y ábrelo. **Android:** descarga el .apk y ábrelo."
+        env: { GH_TOKEN: '${{ github.token }}', N: '${{ github.run_number }}' }

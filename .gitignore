@@ -4,3 +4,6 @@ node_modules/
 pruebas/*.wav
 pruebas/*.mp3
 pruebas/*.png
+escritorio/dist/
+escritorio/index.html
+android/salida/
