@@ -1,0 +1,6 @@
+node_modules/
+.env*
+# generado por las pruebas
+pruebas/*.wav
+pruebas/*.mp3
+pruebas/*.png

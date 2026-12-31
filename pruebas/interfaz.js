@@ -1,0 +1,11 @@
+const{chromium}=require('playwright');(async()=>{const S=__dirname;
+const b=await chromium.launch({args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+S+'/mix.wav','--autoplay-policy=no-user-gesture-required']});
+const c=await b.newContext({viewport:{width:900,height:900}});const p=await c.newPage();p.on('pageerror',e=>console.log('ERR',e.message));
+const list=()=>p.$$eval('#song button',a=>a.map(x=>x.innerText.replace('\n','@')).join(' '));
+await p.goto('file://'+require('path').resolve(S,'../index.html'));await p.waitForSelector('#song button');console.log('demo',await list(),await p.innerText('#key'));await p.screenshot({path:S+'/a.png'});
+await p.setInputFiles('#file',S+'/mix.mp3');await p.waitForFunction(()=>document.getElementById('ttl').textContent==='mix');console.log('mp3',await list(),await p.innerText('#key'));
+await p.evaluate(()=>{au.currentTime=5});await p.waitForTimeout(300);console.log('seek5',await p.innerText('#now'));
+await p.click('#loop');await p.evaluate(()=>{au.currentTime=6.2});await p.waitForTimeout(200);await p.click('#loop');console.log(await p.innerText('#msg'));await p.selectOption('#speed','.7');await p.evaluate(()=>{au.currentTime=5;return au.play()});let mx=0,mn=99;for(let i=0;i<40;i++){await p.waitForTimeout(100);const t=await p.evaluate(()=>au.currentTime);mx=Math.max(mx,t);mn=Math.min(mn,t)}console.log('loop',mn,mx,await p.evaluate(()=>au.playbackRate),await p.innerText('#next'));await p.evaluate(()=>au.pause());await p.click('#loop');await p.screenshot({path:S+'/a.png'});
+await p.click('#best');console.log('capo',await p.innerText('#msg'));await p.selectOption('#capo','3');console.log('capo3',await p.innerText('#now'),await p.innerText('#sub'));await p.selectOption('#capo','0');
+await p.click('#mic');await p.waitForTimeout(12000);console.log('live',await p.innerText('#now'),await list());await p.click('#mic');console.log(await p.innerText('#msg'),await p.innerText('#ttl'));
+await p.setViewportSize({width:380,height:800});await p.emulateMedia({colorScheme:'dark'});console.log('overflow',await p.evaluate(()=>document.documentElement.scrollWidth));await p.screenshot({path:S+'/b.png'});await b.close()})();
