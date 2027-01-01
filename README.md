@@ -1,6 +1,6 @@
 # Mozart
 
-Estudio de práctica para guitarra: saca los acordes de una canción (desde un archivo o por el micrófono), separa voz, batería, bajo y guitarra (y las guarda, también en WAV), y lleva un metrónomo que sigue el pulso. Todo se hace en el propio aparato, sin enviar el audio a ningún sitio.
+Estudio de práctica para guitarra: saca los acordes de una canción (desde un archivo o por el micrófono), separa voz, batería, bajo, guitarra y piano, mezcla hasta 16 pistas con las que te grabes encima, las guarda (también en WAV) y lleva un metrónomo que sigue el pulso. Todo se hace en el propio aparato, sin enviar el audio a ningún sitio.
 
 ## Descargar
 
@@ -12,7 +12,7 @@ Las dos se actualizan solas: cada cambio en `main` se construye, se prueba y se 
 ## Cómo es por dentro
 
 - `index.html`: la app (detector de acordes, pulso, reproductor e interfaz).
-- `pistas/`: el separador de pistas, que corre en un worker. `modelo/convertir.py` genera los `.onnx`.
+- `pistas/`: los dos separadores, que corren en workers: Spleeter (`worker.js`, rápido, 4 pistas) y Demucs (`calidad.js`, mejor, 6 pistas). `modelo/convertir.py` y `modelo/convertir_demucs.py` generan los `.onnx`.
 - `escritorio/` y `android/`: los envoltorios para cada sistema.
 
 Para verla en el navegador: `node pruebas/servidor.js`.
