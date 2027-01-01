@@ -14,7 +14,7 @@ espera 'Tonalidad: Sol mayor'
 echo "OK: analiza el ejemplo"
 pulsa() { # toca el último elemento con ese texto
   local b; for _ in 1 2 3 4 5; do
-    b=$(grep -aoE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" ui.xml | tail -1 | grep -aoE 'bounds=.*' | grep -aoE '[0-9]+' | tr '\n' ' ' || true)
+    b=$(grep -aoE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" ui.xml | grep -av '\[0,0\]\[0,0\]' | tail -1 | grep -aoE 'bounds=.*' | grep -aoE '[0-9]+' | tr '\n' ' ' || true)
     if [ -n "$b" ]; then read -r x1 y1 x2 y2 <<< "$b"; echo "  toca «$1» en $b"; adb shell input tap $(((x1+x2)/2)) $(((y1+y2)/2)); return 0; fi
     sleep 2; mira || true
   done; falla "pulsar $1"

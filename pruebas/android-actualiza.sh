@@ -30,7 +30,11 @@ else
   echo "OK: al salir se actualiza sola, de la $A a la $V, sin preguntar"
   adb shell input swipe 500 2000 500 400 300; sleep 4; adb exec-out screencap -p > android-icono.png
   abre; espera 'Tonalidad: Sol mayor'; espera 'Mis canciones'
-  B=$(grep -aoE 'text="Mis canciones"[^>]*bounds="[^"]+"' ui.xml | tail -1 | grep -aoE 'bounds=.*' | grep -aoE '[0-9]+' | tr '\n' ' '); read -r a b c d <<< "$B"
+  B=; for _ in 1 2 3 4 5; do # el botón puede no estar colocado todavía
+    B=$(grep -aoE 'text="Mis canciones"[^>]*bounds="[^"]+"' ui.xml | grep -av '\[0,0\]\[0,0\]' | tail -1 | grep -aoE 'bounds=.*' | grep -aoE '[0-9]+' | tr '\n' ' ' || true)
+    [ -n "$B" ] && break; sleep 2; mira || true
+  done
+  read -r a b c d <<< "$B"
   adb shell input tap $(((a+c)/2)) $(((b+d)/2)); espera 'text="Borrar'; grep -aq larga ui.xml
   echo "OK: las canciones guardadas siguen ahí"
 fi
