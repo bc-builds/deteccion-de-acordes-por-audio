@@ -6,7 +6,7 @@ adb install -r "$1"
 adb shell pm grant $P android.permission.RECORD_AUDIO
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
-espera() { for _ in $(seq 50); do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sdcard/u.xml > ui.xml && grep -q "$1" ui.xml && return; sleep 3; done; adb exec-out screencap -p > android.png; echo "No aparece: $1"; adb logcat -d | grep -iE "AndroidRuntime|chromium" | tail -30; exit 1; }
+espera() { for _ in $(seq 50); do adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sdcard/u.xml > ui.xml && grep -q "$1" ui.xml && return; sleep 3; done; adb exec-out screencap -p > android.png; echo "No aparece: $1"; grep -oE 'text="[^"]+"' ui.xml | tr "\n" " "; adb logcat -d | grep -iE "AndroidRuntime|chromium" | tail -30; exit 1; }
 espera 'Tonalidad: Sol mayor'
 echo "OK: analiza el ejemplo"
 pulsa() { # toca el elemento con ese texto
@@ -24,6 +24,7 @@ adb exec-out screencap -p > android.png
 adb shell input swipe 500 1600 500 400 300; sleep 1
 espera 'text="Guardar las 4 pistas en WAV"'
 pulsa 'Guardar las 4 pistas en WAV'
+sleep 8; adb shell 'ls -l /sdcard/Download/Mozart/' || true
 espera 'Guardadas en Descargas'
 adb shell 'ls -l /sdcard/Download/Mozart/' | tee wav.txt
 [ "$(grep -c '\.wav' wav.txt)" = 4 ]

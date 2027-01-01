@@ -63,6 +63,7 @@ label.f{display:flex;align-items:center;gap:10px;color:var(--mute)}
 #lista{display:grid;gap:8px;margin:16px 0 0;padding:0;list-style:none}#lista li{display:flex;gap:8px}
 #lista .o{flex:1;justify-content:space-between;text-align:left;background:var(--p1);padding:12px 16px;min-height:64px;flex-wrap:wrap;gap:2px 16px}#lista .o b{font-size:18px;overflow-wrap:anywhere}#lista .o span{font-size:15px;font-weight:400;color:var(--mute)}
 #lista .o[aria-current=true]{box-shadow:inset 4px 0 var(--dot)}
+#wavm{scroll-margin-bottom:150px;min-height:26px}
 /* metrónomo */
 #met{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px 44px;align-items:center}
 #bpmbig{font-size:92px;font-weight:800;line-height:1;letter-spacing:-.04em;min-width:2.1em;text-align:center;font-variant-numeric:tabular-nums}#bpmbig+p{text-align:center}
@@ -433,7 +434,7 @@ async function aArchivo(nombre,o){
   const d=new Blob([o],{type:'audio/wav'});
   if('claude'in window){const s=await window.claude.use('downloads');if(!s)throw'no';await s.save({filename:nombre,data:d});return}
   const a=document.createElement('a');a.href=URL.createObjectURL(d);a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,400))}
-$('wav').onclick=async()=>{const m=t=>$('wavm').textContent=t,b=$('wav'),id=job,ttl=title.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').trim().slice(0,80)||'Canción';
+$('wav').onclick=async()=>{const m=t=>{$('wavm').textContent=t;$('wavm').scrollIntoView({block:'nearest'})},b=$('wav'),id=job,ttl=title.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').trim().slice(0,80)||'Canción';
   if(!APK&&/; wv\)/.test(navigator.userAgent)){m('Para guardar en WAV, instala la última versión de Mozart en este aparato.');return}
   b.disabled=true;try{for(const[i,[k,n]]of TR.entries()){if(id!==job)return m('');m('Guardando '+(i+1)+' de 4…');await rest();await aArchivo(ttl+' - '+n+'.wav',wav(k))}m('Guardadas en Descargas'+(APK||/Electron/.test(navigator.userAgent)?', en la carpeta Mozart.':'.'))}
   catch(e){console.error(e);m(e==='permiso'?'Acepta el permiso y pulsa otra vez.':e==='no'?'Aquí no se pueden guardar archivos. Hazlo desde la app instalada.':'No he podido guardarlas. Puede que falte espacio.')}finally{b.disabled=false}};
