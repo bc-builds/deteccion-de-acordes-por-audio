@@ -10,13 +10,16 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
 import java.nio.channels.FileChannel;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Future;
 
 /**
- * Separa las pistas con código nativo. Hace lo mismo que pistas/worker.js (Spleeter) y pistas/calidad.js (Demucs),
- * pero lee y escribe en disco: así una canción entera no tiene que caber en memoria.
+ * Separa las pistas con código nativo. Hace lo mismo que pistas/calidad.js, pero lee y escribe en disco:
+ * así una canción entera no tiene que caber en memoria.
  * Entrada y salidas: muestras de 16 bits, primero todo el canal izquierdo y luego todo el derecho.
  */
 class Separador {
@@ -36,17 +39,19 @@ class Separador {
   }
 
   final File modelos, carpeta;
-  final int hilos;
+  final int nucleos;
   final Avance avance;
   volatile boolean para;
-  final double[] re = new double[N], im = new double[N];
+  static final String[] PISTAS = {"voz", "bateria", "bajo", "guitarra", "piano"};
+  static final int[] SALE = {3, 0, 1, 4, 5}; // el resto es la mezcla menos estas
+  static int mejorHilos; // los que han ido más rápido en este aparato
   int n;
   ShortBuffer izq, der;
 
-  Separador(File modelos, File carpeta, int hilos, Avance avance) {
+  Separador(File modelos, File carpeta, int nucleos, Avance avance) {
     this.modelos = modelos;
     this.carpeta = carpeta;
-    this.hilos = hilos;
+    this.nucleos = nucleos;
     this.avance = avance;
   }
 
@@ -82,111 +87,42 @@ class Separador {
 
   static short corta(float v) { return (short) (Math.max(-1f, Math.min(1f, v)) * 32767); }
 
-  OrtSession abre(OrtEnvironment env, String modelo) throws Exception {
+  OrtSession abre(OrtEnvironment env, String modelo, int hilos) throws Exception {
     try (OrtSession.SessionOptions o = new OrtSession.SessionOptions()) {
       o.setIntraOpNumThreads(hilos);
       o.setInterOpNumThreads(1);
       // sin reservas de memoria de más: cada operación devuelve lo que usa
       o.setCPUArenaAllocator(false);
       o.setMemoryPatternOptimization(false);
+      // los núcleos de un móvil no son iguales: que los rápidos cojan más trabajo en vez de esperar a los lentos
+      o.addConfigEntry("session.dynamic_block_base", "4");
+      o.addConfigEntry("session.set_denormal_as_zero", "1");
+      o.addConfigEntry("session.intra_op.allow_spinning", "0"); // que no estorben a los que montan el sonido
       return env.createSession(new File(modelos, modelo).getPath(), o);
     }
   }
 
   void mira() throws Parado { if (para) throw new Parado(); }
 
-  void separa(boolean calidad) throws Exception {
+  void abreEntrada() throws Exception {
     File e = new File(carpeta, "entrada.pcm");
     n = (int) (e.length() / 4);
     ShortBuffer[] m = mapa(e, n, false);
     izq = m[0];
     der = m[1];
-    if (calidad) demucs(); else spleeter();
   }
 
-  // ---- Spleeter: cuatro redes que estiman el espectro de cada pista ----
-  void spleeter() throws Exception {
-    final int T = 512, F = 1024, frames = (n + HOP - 1) / HOP + 3; // el cuadro f empieza en (f-3)*HOP
-    final String[] P = {"voz", "bateria", "bajo", "resto"};
-    OrtEnvironment env = OrtEnvironment.getEnvironment();
-    OrtSession[] red = new OrtSession[4];
-    try {
-      for (int p = 0; p < 4; p++) { red[p] = abre(env, P[p] + ".onnx"); mira(); }
-      float[][] ola = new float[6][N], est = new float[4][2 * T * F], z = new float[4][T * NN];
-      float[] x = new float[2 * T * F], l = new float[T * HOP + N], r = new float[T * HOP + N];
-      FloatBuffer xb = directo(2 * T * F), yb = directo(2 * T * F);
-      short[] sl = new short[HOP], sr = new short[HOP];
-      ShortBuffer[][] out = new ShortBuffer[3][];
-      for (int p = 0; p < 3; p++) out[p] = mapa(new File(carpeta, P[p] + ".pcm"), n, true);
-      try (OnnxTensor tx = OnnxTensor.createTensor(env, xb, new long[]{1, 2, T, F}); OnnxTensor ty = OnnxTensor.createTensor(env, yb, new long[]{1, 2, T, F})) {
-        for (int s = 0; s < frames; s += T) {
-          mira();
-          int c = Math.min(T, frames - s);
-          lee(l, r, (s - 3) * HOP);
-          java.util.Arrays.fill(x, 0);
-          float pico = 0;
-          for (int f = 0; f < c; f++) {
-            int o = f * HOP;
-            for (int i = 0; i < N; i++) { re[i] = l[o + i] * WIN[i]; im[i] = r[o + i] * WIN[i]; }
-            fft(re, im);
-            for (int k = 0, q = f * NN; k < NN; k++, q++) {
-              int m = (N - k) % N; // separa los dos canales de una sola FFT
-              float a = z[0][q] = (float) (re[k] + re[m]) / 2, d = z[1][q] = (float) (im[k] - im[m]) / 2;
-              float e = z[2][q] = (float) (im[k] + im[m]) / 2, g = z[3][q] = (float) (re[m] - re[k]) / 2;
-              if (k < F) {
-                float u = x[f * F + k] = (float) Math.sqrt(a * a + d * d), v = x[T * F + f * F + k] = (float) Math.sqrt(e * e + g * g);
-                pico = Math.max(pico, Math.max(u, v));
-              }
-            }
-          }
-          boolean suena = pico > .05f;
-          if (suena) {
-            xb.clear(); xb.put(x); xb.clear();
-            for (int p = 0; p < 4; p++) {
-              mira();
-              red[p].run(Collections.singletonMap("x", tx), Collections.singletonMap("mascara", ty)).close();
-              yb.clear(); yb.get(est[p]); yb.clear();
-              avance.va((s + c * (p + 1) / 5f) / frames);
-            }
-            // máscaras proporcionales a la energía estimada de cada pista (siempre suman 1)
-            for (int i = 0; i < 2 * T * F; i++) {
-              float A = est[0][i] * est[0][i], B = est[1][i] * est[1][i], C = est[2][i] * est[2][i], S = A + B + C + est[3][i] * est[3][i] + 1e-9f;
-              est[0][i] = A / S; est[1][i] = B / S; est[2][i] = C / S;
-            }
-          }
-          for (int p = 0; p < 3; p++) {
-            float[] ol = ola[p * 2], or = ola[p * 2 + 1], m = est[p];
-            for (int f = 0; f < c; f++) {
-              if (suena) {
-                int ml = f * F, mr = T * F + f * F;
-                float al = 0, ar = 0;
-                for (int k = F - 128; k < F; k++) { al += m[ml + k] / 128; ar += m[mr + k] / 128; } // por encima de 11 kHz
-                for (int k = 0, q = f * NN; k < NN; k++, q++) {
-                  float gl = k < F ? m[ml + k] : al, gr = k < F ? m[mr + k] : ar, a = z[0][q] * gl, b = z[1][q] * gl, u = z[2][q] * gr, v = z[3][q] * gr;
-                  re[k] = a - v; im[k] = -(b + u); // conjugada, para invertir con la misma FFT
-                  if (k > 0 && k < N / 2) { re[N - k] = a + v; im[N - k] = -(u - b); }
-                }
-                fft(re, im);
-                for (int i = 0; i < N; i++) { double w = WIN[i] / (N * 1.5); ol[i] += re[i] * w; or[i] -= im[i] * w; }
-              }
-              int o = (s + f - 3) * HOP, k0 = Math.max(0, -o), k1 = Math.min(HOP, n - o);
-              if (k1 > k0) {
-                for (int i = k0; i < k1; i++) { sl[i] = corta(ol[i]); sr[i] = corta(or[i]); }
-                out[p][0].position(o + k0); out[p][0].put(sl, k0, k1 - k0);
-                out[p][1].position(o + k0); out[p][1].put(sr, k0, k1 - k0);
-              }
-              System.arraycopy(ol, HOP, ol, 0, N - HOP); java.util.Arrays.fill(ol, N - HOP, N, 0);
-              System.arraycopy(or, HOP, or, 0, N - HOP); java.util.Arrays.fill(or, N - HOP, N, 0);
-            }
-          }
-          avance.va(Math.min(1f, (s + c) / (float) frames));
-        }
-      }
-    } finally { for (OrtSession s : red) if (s != null) s.close(); }
+  /** Primer paso: saca las cinco pistas y escribe en oido.json cuánto suena cada una y a qué se parece. */
+  void separa() throws Exception {
+    abreEntrada();
+    demucs();
+    oye();
   }
 
   /** Lee muestras desde la posición a; fuera de la canción hay silencio. */
-  void lee(float[] l, float[] r, int a) {
+  void lee(float[] l, float[] r, int a) { lee(izq, der, l, r, a); }
+
+  void lee(ShortBuffer izq, ShortBuffer der, float[] l, float[] r, int a) {
     int k0 = Math.max(0, -a), k1 = Math.min(l.length, n - a);
     java.util.Arrays.fill(l, 0);
     java.util.Arrays.fill(r, 0);
@@ -201,97 +137,190 @@ class Separador {
 
   static int refleja(int i) { return i < 0 ? -i : i >= L ? 2 * (L - 1) - i : i; }
 
+  /** Un trozo de la canción camino de la red, y el sitio donde la red deja el resultado. */
+  static class Trozo {
+    int a, sig, v;
+    boolean ultimo, suena;
+    float[] x, e;
+    FloatBuffer f, t;
+  }
+
+  double med, des;
+
   void demucs() throws Exception {
-    final String[] P = {"voz", "bateria", "bajo", "guitarra", "piano"};
-    final int[] SALE = {3, 0, 1, 4, 5}; // el resto es la mezcla menos estas
     final int B = DF * DT;
-    final double R64 = Math.sqrt(N);
     OrtEnvironment env = OrtEnvironment.getEnvironment();
     OrtSession[] red = new OrtSession[ETAPAS];
+    java.util.concurrent.ExecutorService obra = java.util.concurrent.Executors.newFixedThreadPool(Math.max(2, Math.min(5, nucleos)));
+    List<OnnxTensor> tensores = new ArrayList<>();
     try {
-      for (int i = 0; i < ETAPAS; i++) { red[i] = abre(env, String.format(java.util.Locale.ROOT, "demucs-%02d.onnx", i)); mira(); }
-      double med = 0, des = 0;
+      // con más de cuatro núcleos no se sabe cuántos conviene usar: se prueban dos opciones sobre la marcha
+      int pocos = Math.min(4, nucleos), muchos = nucleos > 4 ? Math.max(5, nucleos - 2) : pocos, hilos = mejorHilos > 0 ? mejorHilos : pocos;
+      abreTodas(env, red, hilos);
       float[] l = new float[L], r = new float[L];
       for (int a = 0; a < n; a += L) { lee(l, r, a); for (int i = 0; i < L; i++) med += (l[i] + r[i]) / 2; }
       med /= n;
       for (int a = 0; a < n; a += L) { lee(l, r, a); for (int i = 0, k = Math.min(L, n - a); i < k; i++) { double v = (l[i] + r[i]) / 2 - med; des += v * v; } }
       des = Math.sqrt(des / n) + 1e-6;
-      ShortBuffer[][] out = new ShortBuffer[P.length][];
-      for (int p = 0; p < P.length; p++) out[p] = mapa(new File(carpeta, P[p] + ".pcm"), n, true);
-      FloatBuffer mix = directo(2 * L), esp = directo(4 * B), fb = directo(6 * 4 * B), tb = directo(6 * 2 * L);
-      float[] x = new float[2 * L], e = new float[4 * B], E = new float[4 * B];
-      float[][][] cola = new float[P.length][2][];
-      short[] sal = new short[L];
-      Map<String, OnnxTensor> ent = new HashMap<>(), sale = new HashMap<>();
-      try {
-        ent.put("mix", OnnxTensor.createTensor(env, mix, new long[]{1, 2, L}));
-        ent.put("esp", OnnxTensor.createTensor(env, esp, new long[]{1, 4, DF, DT}));
-        sale.put("f", OnnxTensor.createTensor(env, fb, new long[]{1, 6, 4, DF, DT}));
-        sale.put("t", OnnxTensor.createTensor(env, tb, new long[]{1, 6, 2, L}));
-        int a = 0, antes = 0;
-        while (true) {
-          mira();
-          // el último trozo acaba justo al final, para que la red tenga música a la que agarrarse
-          boolean ultimo = a + L >= n;
-          int sig = ultimo ? n : Math.min(a + L - SOLAPE, n - L), v = a > 0 ? antes + L - a : 0, c = Math.min(L, n - a);
-          lee(l, r, a);
-          float pico = 0;
-          for (int i = 0; i < L; i++) {
-            pico = Math.max(pico, Math.max(Math.abs(l[i]), Math.abs(r[i])));
-            x[i] = i < c ? (float) ((l[i] - med) / des) : 0; x[L + i] = i < c ? (float) ((r[i] - med) / des) : 0;
-          }
-          boolean suena = pico >= .0005f;
-          if (suena) {
-            for (int f = 0; f < DT; f++) {
-              int o = f * HOP - HOP * 3 / 2;
-              for (int i = 0; i < N; i++) { int j = refleja(o + i); double w = WIN[i] / R64; re[i] = x[j] * w; im[i] = x[L + j] * w; }
-              fft(re, im);
-              for (int k = 0; k < DF; k++) {
-                int m = (N - k) % N, q = k * DT + f;
-                e[q] = (float) (re[k] + re[m]) / 2; e[B + q] = (float) (im[k] - im[m]) / 2; e[2 * B + q] = (float) (im[k] + im[m]) / 2; e[3 * B + q] = (float) (re[m] - re[k]) / 2;
-              }
-            }
-            mix.clear(); mix.put(x); mix.clear();
-            esp.clear(); esp.put(e); esp.clear();
-            etapas(red, ent, sale, a / (float) n, (sig - a) / (float) n);
-          }
-          for (int p = 0; p < P.length; p++) {
-            float[][] y = {new float[L], new float[L]};
-            if (suena) {
-              for (int ch = 0; ch < 2; ch++) { tb.clear(); tb.position((SALE[p] * 2 + ch) * L); tb.get(y[ch]); }
-              fb.clear(); fb.position(SALE[p] * 4 * B); fb.get(E);
-              for (int f = 0; f < DT; f++) {
-                re[DF] = im[DF] = 0;
-                for (int k = 0; k < DF; k++) {
-                  int q = k * DT + f;
-                  double A = E[q], D = k > 0 ? E[B + q] : 0, U = E[2 * B + q], V = k > 0 ? E[3 * B + q] : 0;
-                  re[k] = A - V; im[k] = -(D + U);
-                  if (k > 0) { re[N - k] = A + V; im[N - k] = -(U - D); }
-                }
-                fft(re, im);
-                int o = f * HOP - HOP * 3 / 2;
-                for (int i = Math.max(0, -o), fin = Math.min(N, L - o); i < fin; i++) { double w = WIN[i] * R64 / (N * 1.5); y[0][o + i] += re[i] * w; y[1][o + i] -= im[i] * w; }
-              }
-              for (float[] q : y) for (int i = 0; i < L; i++) q[i] = (float) (q[i] * des + med);
-            }
-            for (int ch = 0; ch < 2; ch++) {
-              float[] q = y[ch];
-              for (int j = 0; j < v; j++) { float t = (j + .5f) / v; q[j] = cola[p][ch][j] * (1 - t) + q[j] * t; }
-              for (int j = 0; j < sig - a; j++) sal[j] = corta(q[j]);
-              out[p][ch].position(a); out[p][ch].put(sal, 0, sig - a);
-              cola[p][ch] = ultimo ? null : java.util.Arrays.copyOfRange(q, sig - a, L);
-            }
-          }
-          avance.va(Math.min(1f, sig / (float) n));
-          if (ultimo) break;
-          antes = a;
-          a = sig;
-        }
-      } finally {
-        for (OnnxTensor t : ent.values()) t.close();
-        for (OnnxTensor t : sale.values()) t.close();
+      final ShortBuffer[][] out = new ShortBuffer[PISTAS.length][];
+      for (int p = 0; p < PISTAS.length; p++) out[p] = mapa(new File(carpeta, PISTAS[p] + ".pcm"), n, true);
+      final float[][][] cola = new float[PISTAS.length][2][];
+
+      // el último trozo acaba justo al final, para que la red tenga música a la que agarrarse
+      List<Trozo> T = new ArrayList<>();
+      for (int a = 0, antes = 0; ; ) {
+        Trozo t = new Trozo();
+        t.a = a;
+        t.ultimo = a + L >= n;
+        t.sig = t.ultimo ? n : Math.min(a + L - SOLAPE, n - L);
+        t.v = a > 0 ? antes + L - a : 0;
+        T.add(t);
+        if (t.ultimo) break;
+        antes = a;
+        a = t.sig;
       }
-    } finally { for (OrtSession s : red) if (s != null) s.close(); }
+
+      FloatBuffer mix = directo(2 * L), esp = directo(4 * B);
+      Map<String, OnnxTensor> ent = new HashMap<>();
+      ent.put("mix", OnnxTensor.createTensor(env, mix, new long[]{1, 2, L}));
+      ent.put("esp", OnnxTensor.createTensor(env, esp, new long[]{1, 4, DF, DT}));
+      tensores.addAll(ent.values());
+      // dos juegos de salida: mientras la red llena uno, del otro se montan las pistas
+      FloatBuffer[] fb = new FloatBuffer[2], tb = new FloatBuffer[2];
+      List<Map<String, OnnxTensor>> sale = new ArrayList<>();
+      for (int i = 0; i < 2; i++) {
+        fb[i] = directo(6 * 4 * B);
+        tb[i] = directo(6 * 2 * L);
+        Map<String, OnnxTensor> m = new HashMap<>();
+        m.put("f", OnnxTensor.createTensor(env, fb[i], new long[]{1, 6, 4, DF, DT}));
+        m.put("t", OnnxTensor.createTensor(env, tb[i], new long[]{1, 6, 2, L}));
+        sale.add(m);
+        tensores.addAll(m.values());
+      }
+
+      List<Future<?>> monta = new ArrayList<>();
+      Future<?> lista = obra.submit(tarea(() -> prepara(T.get(0))));
+      double conPocos = 0;
+      for (int i = 0; i < T.size(); i++) {
+        final Trozo t = T.get(i);
+        espera(lista);
+        if (i + 1 < T.size()) { final Trozo s = T.get(i + 1); lista = obra.submit(tarea(() -> prepara(s))); }
+        if (t.suena) {
+          mix.clear(); mix.put(t.x); mix.clear();
+          esp.clear(); esp.put(t.e); esp.clear();
+          t.f = fb[i % 2];
+          t.t = tb[i % 2];
+          long c0 = System.nanoTime();
+          etapas(red, ent, sale.get(i % 2), t.a / (float) n, (t.sig - t.a) / (float) n);
+          double c = (System.nanoTime() - c0) / 1e9;
+          if (mejorHilos == 0 && muchos > pocos && T.size() > 5) {
+            if (conPocos == 0 && hilos == pocos && i > 0) { conPocos = c; hilos = muchos; cierra(red); abreTodas(env, red, hilos); }
+            else if (conPocos > 0) { mejorHilos = c < conPocos ? muchos : pocos; if (mejorHilos != hilos) { hilos = mejorHilos; cierra(red); abreTodas(env, red, hilos); } }
+          }
+        }
+        t.x = t.e = null;
+        for (Future<?> f : monta) espera(f);
+        monta.clear();
+        for (int p = 0; p < PISTAS.length; p++) { final int q = p; monta.add(obra.submit(tarea(() -> monta(t, q, out[q], cola[q])))); }
+        avance.va(Math.min(1f, t.sig / (float) n));
+      }
+      for (Future<?> f : monta) espera(f);
+    } finally {
+      obra.shutdown();
+      obra.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS);
+      for (OnnxTensor t : tensores) t.close();
+      cierra(red);
+    }
+  }
+
+  interface Paso { void haz() throws Exception; }
+  static java.util.concurrent.Callable<Void> tarea(Paso p) { return () -> { p.haz(); return null; }; }
+
+  static void espera(Future<?> f) throws Exception {
+    try { f.get(); } catch (java.util.concurrent.ExecutionException e) { throw e.getCause() instanceof Exception ? (Exception) e.getCause() : new Exception(e.getCause()); }
+  }
+
+  void abreTodas(OrtEnvironment env, OrtSession[] red, int hilos) throws Exception {
+    for (int i = 0; i < ETAPAS; i++) { red[i] = abre(env, String.format(java.util.Locale.ROOT, "demucs-%02d.onnx", i), hilos); mira(); }
+  }
+
+  static void cierra(OrtSession[] red) throws Exception { for (int i = 0; i < red.length; i++) if (red[i] != null) { red[i].close(); red[i] = null; } }
+
+  // los cuadros van de ocho en ocho: el espectro está guardado por frecuencias y así se aprovecha la caché
+  static final int OCHO = 8;
+
+  /** Normaliza un trozo y calcula su espectro. */
+  void prepara(Trozo t) {
+    final int B = DF * DT;
+    final double R64 = Math.sqrt(N);
+    float[] l = new float[L], r = new float[L];
+    synchronized (this) { lee(l, r, t.a); }
+    int c = Math.min(L, n - t.a);
+    float pico = 0;
+    float[] x = t.x = new float[2 * L];
+    for (int i = 0; i < c; i++) {
+      pico = Math.max(pico, Math.max(Math.abs(l[i]), Math.abs(r[i])));
+      x[i] = (float) ((l[i] - med) / des);
+      x[L + i] = (float) ((r[i] - med) / des);
+    }
+    t.suena = pico >= .0005f;
+    if (!t.suena) return;
+    float[] e = t.e = new float[4 * B];
+    double[][] re = new double[OCHO][N], im = new double[OCHO][N];
+    for (int f0 = 0; f0 < DT; f0 += OCHO) {
+      for (int g = 0; g < OCHO; g++) {
+        int o = (f0 + g) * HOP - HOP * 3 / 2;
+        for (int i = 0; i < N; i++) { int j = refleja(o + i); double w = WIN[i] / R64; re[g][i] = x[j] * w; im[g][i] = x[L + j] * w; }
+        fft(re[g], im[g]);
+      }
+      for (int k = 0; k < DF; k++) {
+        int m = (N - k) % N, q = k * DT + f0;
+        for (int g = 0; g < OCHO; g++, q++) { // separa los dos canales de una sola FFT
+          double[] R = re[g], I = im[g];
+          e[q] = (float) (R[k] + R[m]) / 2; e[B + q] = (float) (I[k] - I[m]) / 2; e[2 * B + q] = (float) (I[k] + I[m]) / 2; e[3 * B + q] = (float) (R[m] - R[k]) / 2;
+        }
+      }
+    }
+  }
+
+  /** Onda final de una pista: la parte de onda de la red más su espectro devuelto a onda. */
+  void monta(Trozo t, int p, ShortBuffer[] out, float[][] cola) {
+    final int B = DF * DT;
+    final double R64 = Math.sqrt(N);
+    float[][] y = {new float[L], new float[L]};
+    if (t.suena) {
+      FloatBuffer tb = t.t.duplicate(), fb = t.f.duplicate();
+      for (int ch = 0; ch < 2; ch++) { tb.clear(); tb.position((SALE[p] * 2 + ch) * L); tb.get(y[ch]); }
+      float[] E = new float[4 * B];
+      fb.clear(); fb.position(SALE[p] * 4 * B); fb.get(E);
+      double[][] re = new double[OCHO][N], im = new double[OCHO][N];
+      for (int f0 = 0; f0 < DT; f0 += OCHO) {
+        for (int k = 0; k < DF; k++) {
+          int q = k * DT + f0;
+          for (int g = 0; g < OCHO; g++, q++) { // conjugada, para invertir con la misma FFT
+            double A = E[q], D = k > 0 ? E[B + q] : 0, U = E[2 * B + q], V = k > 0 ? E[3 * B + q] : 0;
+            re[g][k] = A - V; im[g][k] = -(D + U);
+            if (k > 0) { re[g][N - k] = A + V; im[g][N - k] = -(U - D); }
+          }
+        }
+        for (int g = 0; g < OCHO; g++) {
+          double[] R = re[g], I = im[g];
+          R[DF] = I[DF] = 0;
+          fft(R, I);
+          int o = (f0 + g) * HOP - HOP * 3 / 2;
+          for (int i = Math.max(0, -o), fin = Math.min(N, L - o); i < fin; i++) { double w = WIN[i] * R64 / (N * 1.5); y[0][o + i] += R[i] * w; y[1][o + i] -= I[i] * w; }
+        }
+      }
+      for (float[] q : y) for (int i = 0; i < L; i++) q[i] = (float) (q[i] * des + med);
+    }
+    short[] sal = new short[t.sig - t.a];
+    for (int ch = 0; ch < 2; ch++) {
+      float[] q = y[ch];
+      for (int j = 0; j < t.v; j++) { float u = (j + .5f) / t.v; q[j] = cola[ch][j] * (1 - u) + q[j] * u; }
+      for (int j = 0; j < sal.length; j++) sal[j] = corta(q[j]);
+      out[ch].position(t.a); out[ch].put(sal);
+      cola[ch] = t.ultimo ? null : java.util.Arrays.copyOfRange(q, t.sig - t.a, L);
+    }
   }
 
   /** Pasa un trozo por todas las etapas, soltando cada dato en cuanto nadie más lo necesita. */
@@ -314,5 +343,105 @@ class Separador {
         avance.va(p0 + dp * (i + 1) / (red.length + 1));
       }
     } finally { for (OnnxTensor t : v.values()) t.close(); }
+  }
+
+  // ---- Qué suena en cada pista ----
+  static final int MEDIO = 22050, VENTANAS = 19, OIDO = 441662;
+
+  /** La mezcla menos las pistas dadas, desde la posición a. */
+  void resta(List<ShortBuffer[]> menos, float[] l, float[] r, int a) {
+    lee(l, r, a);
+    float[] u = new float[l.length], v = new float[l.length];
+    for (ShortBuffer[] m : menos) { lee(m[0], m[1], u, v, a); for (int i = 0; i < l.length; i++) { l[i] -= u[i]; r[i] -= v[i]; } }
+  }
+
+  static float alto(float[] v) { float m = 0; for (float x : v) m = Math.max(m, x); return m; }
+
+  void oye() throws Exception {
+    OrtEnvironment env = OrtEnvironment.getEnvironment();
+    List<ShortBuffer[]> todas = new ArrayList<>();
+    for (String p : PISTAS) todas.add(mapa(new File(carpeta, p + ".pcm"), n, false));
+    StringBuilder j = new StringBuilder("{");
+    FloatBuffer xb = directo(OIDO);
+    try (OrtSession s = abre(env, "instrumentos.onnx", Math.min(4, nucleos)); OnnxTensor tx = OnnxTensor.createTensor(env, xb, new long[]{OIDO})) {
+      float[] l = new float[OIDO], r = new float[OIDO];
+      float ref = 0; // lo más alto de la mezcla
+      for (int p = -2; p < PISTAS.length; p++) {
+        mira();
+        // primero el volumen, de medio en medio segundo; luego se escucha con el volumen igualado
+        float[] nivel = new float[(n + MEDIO - 1) / MEDIO];
+        float pico = 1e-5f;
+        StringBuilder cl = new StringBuilder();
+        for (int vuelta = 0; vuelta < (p == -2 ? 1 : 2); vuelta++) for (int a = 0, w = 0; a < n; a += VENTANAS * MEDIO) {
+          if (p == -2) lee(l, r, a); else if (p == -1) resta(todas, l, r, a); else lee(todas.get(p)[0], todas.get(p)[1], l, r, a);
+          if (vuelta == 0) {
+            for (int k = 0; k < VENTANAS && w < nivel.length; k++, w++) {
+              double e = 0;
+              for (int i = k * MEDIO; i < (k + 1) * MEDIO; i++) { e += l[i] * l[i] + r[i] * r[i]; pico = Math.max(pico, Math.max(Math.abs(l[i]), Math.abs(r[i]))); }
+              nivel[w] = (float) Math.sqrt(e / MEDIO / 2);
+            }
+          } else if (alto(nivel) > ref * .02f) {
+            for (int i = 0; i < OIDO; i++) l[i] = (l[i] + r[i]) * .35f / pico;
+            xb.clear(); xb.put(l); xb.clear();
+            try (OrtSession.Result q = s.run(Collections.singletonMap("x", tx))) {
+              float[][] y = (float[][]) q.get(0).getValue();
+              for (int k = 0; k < VENTANAS && w < nivel.length; k++, w++) {
+                cl.append(w > 0 ? ",[" : "[");
+                for (int i = 0; i < y[k].length; i++) cl.append(i > 0 ? "," : "").append(Math.round(y[k][i] * 100));
+                cl.append("]");
+              }
+            }
+          }
+        }
+        if (p == -2) ref = alto(nivel);
+        else j.append(",");
+        j.append("\"").append(p == -2 ? "mezcla" : p == -1 ? "resto" : PISTAS[p]).append("\":{\"nivel\":[");
+        for (int i = 0; i < nivel.length; i++) j.append(i > 0 ? "," : "").append(String.format(java.util.Locale.ROOT, "%.6f", nivel[i]));
+        j.append("],\"oido\":[").append(cl).append("]}");
+      }
+    }
+    try (java.io.FileOutputStream o = new java.io.FileOutputStream(new File(carpeta, "oido.json"))) { o.write(j.append("}").toString().getBytes("UTF-8")); }
+  }
+
+  // ---- Vientos: solo en los tramos donde suenan ----
+  static final int VL = 245280, VM = 15360;
+
+  /** Saca los vientos de lo que queda al quitar las pistas dadas. tramos: principio y fin, en muestras. */
+  void vientos(List<String> quita, int[] tramos) throws Exception {
+    abreEntrada();
+    OrtEnvironment env = OrtEnvironment.getEnvironment();
+    List<ShortBuffer[]> menos = new ArrayList<>();
+    for (String p : quita) menos.add(mapa(new File(carpeta, p + ".pcm"), n, false));
+    ShortBuffer[] out = mapa(new File(carpeta, "vientos.pcm"), n, true);
+    long total = 0, hecho = 0;
+    for (int i = 0; i < tramos.length; i += 2) total += tramos[i + 1] - tramos[i];
+    FloatBuffer xb = directo(2 * VL), yb = directo(2 * VL), pb = directo(1);
+    try (OrtSession s = abre(env, "vientos.onnx", mejorHilos > 0 ? mejorHilos : Math.min(4, nucleos));
+         OnnxTensor tx = OnnxTensor.createTensor(env, xb, new long[]{2, VL}); OnnxTensor ty = OnnxTensor.createTensor(env, yb, new long[]{2, VL}); OnnxTensor tp = OnnxTensor.createTensor(env, pb, new long[]{})) {
+      Map<String, OnnxTensor> ent = new HashMap<>();
+      ent.put("x", tx);
+      ent.put("pico", tp);
+      float[] l = new float[VL], r = new float[VL], y = new float[VL];
+      short[] sal = new short[VL];
+      for (int i = 0; i < tramos.length; i += 2) {
+        float pico = .02f;
+        for (int a = tramos[i]; a < tramos[i + 1]; a += VL) { resta(menos, l, r, a); for (int k = 0; k < VL && a + k < tramos[i + 1]; k++) pico = Math.max(pico, Math.max(Math.abs(l[k]), Math.abs(r[k]))); }
+        pb.put(0, pico * 80);
+        for (int a = tramos[i]; a < tramos[i + 1]; a += VL - 2 * VM) {
+          mira();
+          resta(menos, l, r, a - VM);
+          xb.clear(); xb.put(l); xb.put(r); xb.clear();
+          s.run(ent, Collections.singletonMap("y", ty)).close();
+          int c = Math.min(VL - 2 * VM, tramos[i + 1] - a);
+          for (int ch = 0; ch < 2; ch++) {
+            yb.clear(); yb.position(ch * VL); yb.get(y);
+            for (int k = 0; k < c; k++) sal[k] = corta(y[VM + k] * Math.min(1f, Math.min(a + k - tramos[i], tramos[i + 1] - a - k) / 4410f)); // entra y sale sin chasquidos
+            out[ch].position(a); out[ch].put(sal, 0, c);
+          }
+          hecho += c;
+          avance.va(hecho / (float) total);
+        }
+      }
+    }
   }
 }

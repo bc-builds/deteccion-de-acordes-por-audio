@@ -1,19 +1,20 @@
-// Separa una canción en seis pistas con Demucs (Meta, MIT). Tarda más que Spleeter y separa bastante mejor.
+// Separa una canción con Demucs (Meta), dice qué instrumentos suenan de verdad (YAMNet, Google) y saca los vientos (UVR).
+// La página decide con eso qué pistas se quedan: aquí solo se calcula.
 // Las FFT se hacen aquí; la red recibe la onda y el espectro, y devuelve las dos cosas para cada pista.
 import { N, win, fft, baja, pide } from './comun.js';
 const L = 343980, HOP = 1024, F = 2048, T = 336, SOLAPE = Math.round(L * .1), R64 = Math.sqrt(N);
 const SALE = { voz: 3, bateria: 0, bajo: 1, guitarra: 4, piano: 5 }; // el resto es la mezcla menos estas
-let red = null;
+let red = null, oido, L0, R0, out;
 async function carga() {
   if (red) return;
-  let n = 0; const suma = k => { n += k; postMessage({ fase: 'modelo', p: Math.min(1, n / 73e6) }); };
+  let n = 0; const suma = k => { n += k; postMessage({ fase: 'modelo', p: Math.min(1, n / 82e6) }); };
   const base = new URL('.', import.meta.url), nucleos = navigator.hardwareConcurrency || 2;
   // una sola red, que usa todos los núcleos si hay hilos (en Android no), porque gasta bastante memoria
   const hilos = self.crossOriginIsolated ? Math.min(8, nucleos > 4 ? nucleos - 1 : nucleos) : 1;
   const partes = Array.from({ length: 11 }, (_, i) => 'demucs-' + String(i).padStart(2, '0'));
-  const [wasm, ...m] = await Promise.all(['ort.wasm', ...partes.map(p => p + '.onnx')].map(u => baja(new URL(u, base), suma)));
+  const [wasm, oreja, ...m] = await Promise.all(['ort.wasm', 'instrumentos.onnx', ...partes.map(p => p + '.onnx')].map(u => baja(new URL(u, base), suma)));
   const w = new Worker(new URL('red.js', base), { type: 'module' });
-  await pide(w, { wasm: wasm.buffer, modelos: Object.fromEntries(partes.map((p, i) => [p, m[i]])), hilos }, [wasm, ...m].map(a => a.buffer)); red = w;
+  await pide(w, { wasm: wasm.buffer, modelos: Object.fromEntries(partes.map((p, i) => [p, m[i]])), hilos }, [wasm, ...m].map(a => a.buffer)); red = w; oido = oreja;
 }
 const re = new Float64Array(N), im = new Float64Array(N);
 const refleja = i => i < 0 ? -i : i >= L ? 2 * (L - 1) - i : i;
@@ -46,7 +47,7 @@ function onda({ f: E, t: O }, s, med, des) {
 }
 async function separa(l, r) {
   await carga();
-  const n = l.length, out = {}, cola = {}; let med = 0, des = 0;
+  const n = l.length, cola = {}; out = {}; let med = 0, des = 0;
   for (let i = 0; i < n; i++) med += (l[i] + r[i]) / 2 / n;
   for (let i = 0; i < n; i++) des += ((l[i] + r[i]) / 2 - med) ** 2 / n; des = Math.sqrt(des) + 1e-6;
   for (const p in SALE) out[p] = [new Int16Array(n), new Int16Array(n)];
@@ -67,9 +68,46 @@ async function separa(l, r) {
     }
     postMessage({ fase: 'separa', p: (i + 1) / ini.length });
   }
-  return out;
 }
-onmessage = async ({ data }) => {
-  try { const o = await separa(data.L, data.R); postMessage({ fase: 'listo', pistas: o }, Object.values(o).flat().map(a => a.buffer)); }
-  catch (e) { postMessage({ fase: 'error', e: String(e && e.message || e) }); }
+// ---- qué suena en cada pista: volumen y parecido con cada familia de instrumentos, de medio en medio segundo ----
+const MEDIO = 22050, VENTANAS = 19, OIDO = 441662;
+const fuente = k => k === 'mezcla' ? c => i => [L0, R0][c][i] : k === 'resto' ? c => i => { let s = [L0, R0][c][i]; for (const p in out) s -= out[p][c][i] / 32767; return s; } : c => i => out[k][c][i] / 32767;
+async function oye() {
+  await pide(red, { modelos: { oido }, solo: true }, [oido.buffer]);
+  const n = L0.length, info = {}; let ref = 0;
+  for (const k of ['mezcla', 'resto', ...Object.keys(out)]) {
+    const f = fuente(k), l = f(0), r = f(1), nivel = []; let pico = 1e-5;
+    for (let a = 0; a < n; a += MEDIO) { let e = 0; for (let i = a, z = Math.min(n, a + MEDIO); i < z; i++) { const u = l(i), v = r(i); e += u * u + v * v; pico = Math.max(pico, Math.abs(u), Math.abs(v)); } nivel.push(+Math.sqrt(e / MEDIO / 2).toFixed(6)); }
+    const alto = Math.max(...nivel), y = []; if (k === 'mezcla') ref = alto;
+    if (k !== 'mezcla' && alto > ref * .02) for (let a = 0; a < n; a += VENTANAS * MEDIO) {
+      const x = new Float32Array(OIDO); for (let i = 0, z = Math.min(OIDO, n - a); i < z; i++) x[i] = (l(a + i) + r(a + i)) * .35 / pico;
+      const o = await pide(red, { red: 'oido', e: { x: [x, [OIDO]] } }, [x.buffer]), m = o.length / VENTANAS;
+      for (let w = 0; w < VENTANAS && y.length < nivel.length; w++) y.push(Array.from(o.subarray(w * m, w * m + m), v => Math.round(v * 100)));
+    }
+    info[k] = { nivel, oido: y };
+  }
+  return info;
+}
+// ---- vientos: solo en los tramos donde suenan ----
+const VL = 245280, VM = 15360;
+async function vientos(quita, tramos) {
+  const m = await baja(new URL('vientos.onnx', import.meta.url), () => {}); await pide(red, { modelos: { vientos: m }, solo: true }, [m.buffer]);
+  const n = L0.length, o = [new Int16Array(n), new Int16Array(n)], total = tramos.reduce((s, [a, b]) => s + b - a, 0), r = (c, i) => { if (i < 0 || i >= n) return 0; let s = [L0, R0][c][i]; for (const p of quita) s -= out[p][c][i] / 32767; return s; }; let hecho = 0;
+  for (const [a0, b0] of tramos) {
+    let pico = .02; for (let c = 0; c < 2; c++) for (let i = a0; i < b0; i++) pico = Math.max(pico, Math.abs(r(c, i)));
+    for (let a = a0; a < b0; a += VL - 2 * VM) {
+      const x = new Float32Array(2 * VL); for (let c = 0; c < 2; c++) for (let i = 0; i < VL; i++) x[c * VL + i] = r(c, a - VM + i);
+      const y = await pide(red, { red: 'vientos', e: { x: [x, [2, VL]], pico: [new Float32Array([pico * 80]), []] } }, [x.buffer]), k = Math.min(VL - 2 * VM, b0 - a);
+      for (let c = 0; c < 2; c++) for (let i = 0; i < k; i++) o[c][a + i] = Math.max(-1, Math.min(1, y[c * VL + VM + i] * Math.min(1, Math.min(a + i - a0, b0 - a - i) / 4410))) * 32767; // entra y sale sin chasquidos
+      hecho += k; postMessage({ fase: 'vientos', p: hecho / total });
+    }
+  }
+  out.vientos = o;
+}
+onmessage = async ({ data: d }) => {
+  try {
+    if (d.L) { L0 = d.L; R0 = d.R; await separa(L0, R0); postMessage({ fase: 'oido', info: await oye() }); return; }
+    if (d.tramos.length) await vientos(d.quita, d.tramos);
+    postMessage({ fase: 'listo', pistas: out }, Object.values(out).flat().map(a => a.buffer));
+  } catch (e) { postMessage({ fase: 'error', e: String(e && e.message || e) }); }
 };

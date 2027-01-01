@@ -1,10 +1,11 @@
-// Ejecuta una o más redes, de Spleeter o de Demucs. Hay varios a la vez, uno por núcleo, y así se separa mucho antes.
+// Ejecuta las redes: Demucs, que va por etapas, y las sueltas (reconocer instrumentos y sacar los vientos).
 import * as ort from './ort.mjs';
-const redes = {};
+const redes = {}; let hilos = 0;
 onmessage = async ({ data: d }) => {
   try {
-    if (d.wasm) {
-      ort.env.wasm.wasmBinary = d.wasm; ort.env.wasm.numThreads = d.hilos;
+    if (d.modelos) {
+      if (!hilos) { ort.env.wasm.wasmBinary = d.wasm; ort.env.wasm.numThreads = hilos = d.hilos; }
+      for (const k in redes) if (d.solo) { await redes[k].release(); delete redes[k]; }
       for (const p in d.modelos) redes[p] = await ort.InferenceSession.create(d.modelos[p], { executionProviders: ['wasm'], enableCpuMemArena: false, enableMemPattern: false });
       postMessage({});
     } else if (d.esp) {
@@ -18,9 +19,9 @@ onmessage = async ({ data: d }) => {
       const o = { f: v.f.data.slice(), t: v.t.data.slice() }; v.f.dispose?.(); v.t.dispose?.();
       postMessage({ o }, [o.f.buffer, o.t.buffer]);
     } else {
-      const t = new ort.Tensor('float32', d.x, [1, 2, 512, 1024]), o = {};
-      for (const p in redes) { const r = await redes[p].run({ x: t }); o[p] = r.mascara.data.slice(); r.mascara.dispose?.(); }
-      postMessage({ o }, Object.values(o).map(a => a.buffer));
+      const e = {}; for (const k in d.e) e[k] = new ort.Tensor('float32', d.e[k][0], d.e[k][1]);
+      const { y } = await redes[d.red].run(e), o = y.data.slice(); y.dispose?.();
+      postMessage({ o }, [o.buffer]);
     }
   } catch (e) { postMessage({ error: String(e && e.message || e) }); }
 };

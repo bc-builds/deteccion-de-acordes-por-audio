@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
         try {
           String p = String.valueOf(r.getUrl().getPath());
           if (p.equals("/")) return new WebResourceResponse("text/html", "utf-8", getAssets().open("index.html"));
-          if (p.matches("/salida/\\w+\\.pcm")) return new WebResourceResponse("application/octet-stream", null, new FileInputStream(new File(pistas.carpeta, p.substring(8))));
+          if (p.matches("/salida/\\w+\\.(pcm|json)")) return new WebResourceResponse("application/octet-stream", null, new FileInputStream(new File(pistas.carpeta, p.substring(8))));
           if (p.matches("/pistas/[\\w.-]+")) return new WebResourceResponse(p.endsWith("js") ? "text/javascript" : p.endsWith(".wasm") ? "application/wasm" : "application/octet-stream", null, getAssets().open(p.substring(1)));
         } catch (IOException e) { /* sigue abajo */ }
         return new WebResourceResponse("text/plain", "utf-8", 404, "No existe", null, null);
@@ -147,22 +147,36 @@ public class MainActivity extends Activity {
       entra = new java.io.BufferedOutputStream(new FileOutputStream(new File(carpeta, "entrada.pcm")));
     }
 
-    synchronized void empieza(boolean calidad) throws IOException {
+    void empieza() throws IOException {
       entra.close();
       entra = null;
+      haz("oido", () -> {
+        for (String n : getAssets().list("pistas")) if (n.startsWith("demucs") || n.startsWith("instrumentos")) copia("pistas/" + n, new File(sep.modelos, n));
+        sep.separa();
+      });
+    }
+
+    void vientos(final String quita, String tramos) {
+      String[] t = tramos.split(",");
+      final int[] v = new int[t.length];
+      for (int i = 0; i < t.length; i++) v[i] = Integer.parseInt(t[i]);
+      haz("listo", () -> {
+        copia("pistas/vientos.onnx", new File(sep.modelos, "vientos.onnx"));
+        sep.vientos(quita.isEmpty() ? new java.util.ArrayList<String>() : Arrays.asList(quita.split(",")), v);
+      });
+    }
+
+    /** Hace un paso en su hilo; si va bien, el estado queda en «bien». */
+    synchronized void haz(final String bien, final Separador.Paso paso) {
       final File c = carpeta;
       final int yo = vez;
-      final Separador s = sep = new Separador(c, c, Math.max(1, Math.min(4, (Runtime.getRuntime().availableProcessors() + 1) / 2)), p -> { if (yo == vez) estado = "va " + p; });
+      if (sep == null) sep = new Separador(c, c, Runtime.getRuntime().availableProcessors(), p -> { if (yo == vez) estado = "va " + p; });
       estado = "va 0";
       hilo = new Thread(() -> {
-        String fin;
-        try {
-          for (String n : getAssets().list("pistas")) if (n.endsWith(".onnx") && n.startsWith("demucs") == calidad) copia("pistas/" + n, new File(c, n));
-          s.separa(calidad);
-          fin = "listo";
-        } catch (Throwable t) { fin = "error " + t; }
+        String fin = bien;
+        try { paso.haz(); } catch (Throwable t) { fin = "error " + t; }
         synchronized (Pistas.this) {
-          File[] m = c.listFiles((d, n) -> n.endsWith(".onnx") || n.equals("entrada.pcm"));
+          File[] m = c.listFiles((d, n) -> n.endsWith(".onnx"));
           if (m != null) for (File f : m) f.delete();
           if (yo == vez) { estado = fin; hilo = null; } else borra(c);
         }
@@ -191,9 +205,11 @@ public class MainActivity extends Activity {
       ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
       return m.totalMem > 3300000000L;
     }
+    /** quita: pistas que se quedan; tramos: principio y fin, en muestras, de donde suenan los vientos. */
+    @JavascriptInterface public String sepVientos(String quita, String tramos) { try { pistas.vientos(quita, tramos); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
     @JavascriptInterface public String sepAbre() { try { pistas.abre(); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
     @JavascriptInterface public boolean sepEscribe(String b64) { try { pistas.entra.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; } }
-    @JavascriptInterface public String sepEmpieza(boolean calidad) { try { pistas.empieza(calidad); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
+    @JavascriptInterface public String sepEmpieza() { try { pistas.empieza(); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
     @JavascriptInterface public String sepEstado() { return pistas.estado; }
     @JavascriptInterface public void sepPara() { pistas.para(); }
     @JavascriptInterface public String nueva() { return nueva.estado; }

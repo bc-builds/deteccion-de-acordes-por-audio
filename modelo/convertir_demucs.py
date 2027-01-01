@@ -59,7 +59,43 @@ def fija(src,dst):
     del g.output[:];g.output.extend(fin)
     for n in [n for n in g.node if n.op_type=='Shape']:g.node.remove(n)
     g.initializer.extend(h.from_array(a,s) for s,a in zip(S,v));onnx.save(m,dst);print(len(S),'tamaños fijados')
-import onnx,re,os,glob
+def normas(m):
+    """InstanceNormalization usa un solo núcleo. Con dos reducciones y el Mul y el Add que ya iban detrás sale lo mismo."""
+    g=m.graph;ent=[n.input[0] for n in g.node if n.op_type=='InstanceNormalization'];pr={o:n for n in g.node for o in n.output};xs=sorted({pr[e].input[0] for e in ent if e in pr and pr[e].op_type=='Reshape'})
+    p=onnx.ModelProto();p.CopyFrom(m);p.graph.node.extend(H.make_node('Shape',[x],[x+'_forma']) for x in xs);del p.graph.output[:];p.graph.output.extend(H.make_tensor_value_info(x+'_forma',T.INT64,None) for x in xs)
+    forma=dict(zip(xs,ort.InferenceSession(p.SerializeToString()).run(None,{'mix':np.zeros((1,2,343980),'f4'),'esp':np.zeros((1,4,2048,336),'f4')})))
+    I={t.name:t for t in g.initializer};C={n.output[0]:n.attribute[0].t for n in g.node if n.op_type=='Constant'};pro={o:n for n in g.node for o in n.output};usa={}
+    for n in g.node:
+        for x in n.input:usa.setdefault(x,[]).append(n)
+    val=lambda x:h.to_array(I[x] if x in I else C[x]) if x in I or x in C else None
+    hechas=0;new=[];quita=set()
+    for n in g.node:
+        if n.op_type!='InstanceNormalization':continue
+        r1=pro.get(n.input[0]);r2=usa[n.output[0]]
+        if r1 is None or r1.op_type!='Reshape' or len(r2)!=1 or r2[0].op_type!='Reshape':continue
+        mu=usa[r2[0].output[0]]
+        if len(mu)!=1 or mu[0].op_type!='Mul':continue
+        ad=usa[mu[0].output[0]]
+        if len(ad)!=1 or ad[0].op_type!='Add':continue
+        x=r1.input[0];k=n.output[0].replace('/','_');eps=[a.f for a in n.attribute if a.name=='epsilon'];eps=eps[0] if eps else 1e-5
+        ga=[q for q in mu[0].input if q!=r2[0].output[0]][0];be=[q for q in ad[0].input if q!=mu[0].output[0]][0]
+        ax=k+'ax';ay=k+'ay';g.initializer.extend([h.from_array(np.array([2],'i8'),ax),h.from_array(np.array([1],'i8'),ay),h.from_array(np.array(eps,'f4'),k+'e')])
+        N=lambda t,i,o,**a:new.append((id(n),H.make_node(t,i,[k+o],**a))) or k+o
+        m1=N('ReduceMean',[x],'m1',axes=[2],keepdims=1);me=N('ReduceMean',[m1],'me',axes=[1],keepdims=1)
+        s1=N('ReduceSumSquare',[x,ax] if m.opset_import[0].version>=18 else [x],'s1',**({} if m.opset_import[0].version>=18 else {'axes':[2]}),keepdims=1)
+        assert len(forma[x])==3;L=int(forma[x][2]);g.initializer.append(h.from_array(np.array(1/L,'f4'),k+'L'))
+        s2=N('ReduceMean',[N('Mul',[s1,k+'L'],'sm')],'s2',axes=[1],keepdims=1);va=N('Sub',[s2,N('Mul',[me,me],'mm')],'va')
+        de=N('Div',[ga,N('Sqrt',[N('Add',[va,k+'e'],'ve')],'sd')],'de');bb=N('Sub',[be,N('Mul',[me,de],'md')],'bb')
+        new.append((id(n),H.make_node('Mul',[x,de],[k+'y'])));new.append((id(n),H.make_node('Add',[k+'y',bb],[ad[0].output[0]])));quita|={id(r1),id(n),id(r2[0]),id(mu[0]),id(ad[0])};hechas+=1
+    orden=[]
+    for n in g.node:
+        orden+=[b for a,b in new if a==id(n)]
+        if id(n) not in quita:orden.append(n)
+    # r1 puede usarse en más sitios
+    vivos={x for n in orden for x in n.input}
+    orden=[n for n in orden];faltan=[n for n in g.node if id(n) in quita and n.op_type=='Reshape' and n.output[0] in vivos];assert not faltan
+    del g.node[:];g.node.extend(orden);del g.value_info[:];print('normas',hechas);return m
+import re,os,glob
 ETAPAS=['tencoder','encoder.0','encoder.1','encoder.2','encoder.3','crosstransformer','decoder.0','decoder.1','decoder.2','decoder.3','tdecoder']
 def parte(src,pre,medio):
     """Parte la red en etapas: al acabar cada una se suelta su memoria (de unos 1500 MB a unos 400)"""
@@ -80,4 +116,4 @@ def parte(src,pre,medio):
         ent=sorted({x for n in den for x in n.input if x in de and x not in hace})
         sal=sorted({x for q,n in G if q>e for x in n.input if x in hace}|{x for x in fin if x in hace})
         onnx.utils.extract_model('tmp.onnx','t2.onnx',ent,sal);medio('t2.onnx',f'{pre}{e:02d}.onnx');print(e,ETAPAS[e],len(den),'entra',len(ent),'sale',len(sal),os.path.getsize(f'{pre}{e:02d}.onnx')//1000,'KB')
-fija('demucs32.onnx','demucs_fija.onnx');parte('demucs_fija.onnx','../pistas/demucs-',medio)
+fija('demucs32.onnx','demucs_fija.onnx');onnx.save(normas(onnx.load('demucs_fija.onnx')),'demucs_norma.onnx');parte('demucs_norma.onnx','../pistas/demucs-',medio)

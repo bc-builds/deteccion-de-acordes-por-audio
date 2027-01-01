@@ -1,4 +1,4 @@
-// Con la app abierta en el emulador: una canción de 4 minutos, separada en los dos modos, midiendo tiempo y memoria.
+// Con la app abierta en el emulador: una canción de 4 minutos, separada y midiendo tiempo y memoria.
 const { execSync } = require('child_process'), sh = c => execSync(c, { encoding: 'utf8' }), espera = ms => new Promise(r => setTimeout(r, ms));
 const APP = 'io.github.bcbuilds.acordes';
 (async () => {
@@ -14,12 +14,10 @@ const APP = 'io.github.bcbuilds.acordes';
     const d=new DataTransfer();d.items.add(new File([b],'larga.wav',{type:'audio/wav'}));const f=document.getElementById('file');f.files=d.files;f.dispatchEvent(new Event('change'))})()`);
   console.log('OK: analiza 4 minutos en', await hasta("document.getElementById('ttl').textContent==='larga'&&!document.getElementById('bar').hidden", 180, 'analizar'), 's');
   await js("document.getElementById('t-pistas').click()");
-  for (const [b, k, n] of [['split', 3, 'rápida'], ['mejor', 5, 'máxima calidad']]) {
-    pico = 0; await js(`document.getElementById('${b}').click()`);
-    const s = await hasta(`!document.getElementById('mixw').hidden&&Object.keys(Player.tr||{}).length===${k}`, 900, n);
-    const nivel = await js("Object.entries(Player.tr).map(([k,v])=>{let m=0;for(let i=0;i<v[0].length;i+=50)m=Math.max(m,Math.abs(v[0][i]));return k+' '+m}).join(', ')");
-    console.log(`OK: ${n}, 4 minutos en ${s} s, memoria de la app ${pico} MB, picos: ${nivel}`);
-    await hasta("/guardada|guardarla/.test(document.getElementById('msg').textContent)", 90, 'guardar'); const m = await js("document.getElementById('msg').textContent"); console.log(m); if (!/Se queda guardada/.test(m)) process.exit(1);
-  }
+  pico = 0; await js("document.getElementById('split').click()");
+  const s = await hasta("!document.getElementById('mixw').hidden", 900, 'separar');
+  const nivel = await js("Object.entries(Player.tr).map(([k,v])=>{let m=0;for(let i=0;i<v[0].length;i+=50)m=Math.max(m,Math.abs(v[0][i]));return k+' '+m}).join(', ')");
+  console.log(`OK: separa 4 minutos en ${s} s, memoria de la app ${pico} MB, picos: ${nivel}`);
+  await hasta("/guardada|guardarla/.test(document.getElementById('msg').textContent)", 90, 'guardar'); const m = await js("document.getElementById('msg').textContent"); console.log(m); if (!/Se queda guardada/.test(m)) process.exit(1);
   process.exit(0);
 })().catch(e => { console.error(String(e)); try { console.log(sh("adb logcat -d | grep -iE 'FATAL|AndroidRuntime|onnx|lowmemory|has died|am_kill|chromium.*ERROR' | tail -30")); } catch { } process.exit(1); });

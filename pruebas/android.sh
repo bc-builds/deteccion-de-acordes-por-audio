@@ -22,11 +22,11 @@ pulsa() { # toca el último elemento con ese texto
 baja() { for _ in 1 2 3 4; do adb shell input swipe 500 1600 500 500 300; sleep 1; done; }
 sube() { for _ in 1 2 3 4; do adb shell input swipe 500 700 500 1900 300; sleep 1; done; }
 pulsa Pistas
-espera 'text="Rápida, 4 pistas'
+espera 'text="Separar las pistas'
 adb shell input swipe 500 1500 500 900 300; sleep 1
-espera 'text="Rápida, 4 pistas'
-pulsa 'Rápida, 4 pistas[^"]*'
-espera 'text="Mezclador"'
+espera 'text="Separar las pistas'
+pulsa 'Separar las pistas[^"]*'
+espera 'text="Mezclador"' 150
 echo "OK: separa las pistas"
 adb exec-out screencap -p > android.png
 baja
@@ -54,12 +54,6 @@ espera 'text="Parar de grabar"'; sleep 2
 pulsa 'Parar de grabar'
 espera 'text="5 de 16 pistas"'
 echo "OK: graba una pista encima"
-# el emulador dice tener poca memoria o mucha según la máquina; si la ofrece, se prueba entera
-baja; mira
-if grep -aq 'text="Separar con más calidad"' ui.xml; then
-  pulsa 'Separar con más calidad'; sleep 20
-  baja; espera 'text="7 de 16 pistas"' 150; echo "OK: máxima calidad, 6 pistas"
-fi
 sube
 espera 'text="Escuchar"'
 pulsa Escuchar
