@@ -36,7 +36,8 @@ import java.util.Arrays;
 public class MainActivity extends Activity {
   // Dominio que Google reserva para contenido local; https hace falta para el micro
   static final String HOST = "appassets.androidplatform.net";
-  static final int MICRO = 1, ARCHIVO = 2, DISCO = 3;
+  static final int MICRO = 1, ARCHIVO = 2, DISCO = 3, AVISOS = 4;
+  volatile boolean seVe;
   WebView web;
   final Pistas pistas = new Pistas();
   final Handler luego = new Handler(Looper.getMainLooper());
@@ -60,7 +61,7 @@ public class MainActivity extends Activity {
     if (Build.HARDWARE.equals("ranchu")) WebView.setWebContentsDebuggingEnabled(true);
     web.setWebViewClient(new WebViewClient() {
       // si el sistema cierra la página por falta de memoria, se vuelve a abrir en vez de quedarse colgada
-      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { pistas.para(); recreate(); return true; }
+      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { Trabajo.para(MainActivity.this); pistas.para(); recreate(); return true; }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
         if (!HOST.equals(r.getUrl().getHost())) return null;
         try {
@@ -93,18 +94,19 @@ public class MainActivity extends Activity {
     web.loadUrl("https://" + HOST + "/");
   }
 
-  @Override protected void onStart() { super.onStart(); luego.removeCallbacksAndMessages(null); nueva.busca(false); }
+  @Override protected void onStart() { super.onStart(); seVe = true; Trabajo.quitaAviso(this); luego.removeCallbacksAndMessages(null); nueva.busca(false); }
 
   /** Al salir de la app, si no está haciendo nada, se pone la versión nueva. */
   @Override protected void onStop() {
     super.onStop();
+    seVe = false;
     luego.postDelayed(() -> {
       if (pideArchivo == null && pideMicro == null && !pistas.trabaja() && !letra.trabaja()) web.evaluateJavascript("!!window.libre&&libre()", r -> { if ("true".equals(r)) nueva.instala(false); });
     }, 8000);
   }
 
   /** Atrás cierra el modo atril si está abierto; si no, sale como siempre. */
-  @Override public void onBackPressed() { web.evaluateJavascript("!!window.atras&&atras()", r -> { if (!"true".equals(r)) super.onBackPressed(); }); }
+  @Override public void onBackPressed() { web.evaluateJavascript("!!window.atras&&atras()", r -> { if ("true".equals(r)) return; if (Trabajo.activo) moveTaskToBack(true); else super.onBackPressed(); }); }
 
   static void concede(PermissionRequest r) { r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); }
 
@@ -120,7 +122,7 @@ public class MainActivity extends Activity {
     pideArchivo = null;
   }
 
-  @Override protected void onDestroy() { luego.removeCallbacksAndMessages(null); nueva.cierra(); letra.para(); pistas.para(); web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { Trabajo.para(this); luego.removeCallbacksAndMessages(null); nueva.cierra(); letra.para(); pistas.para(); web.destroy(); super.onDestroy(); }
 
   /** Separa en un hilo aparte. La canción entra a trozos y las pistas salen como archivos en /salida/. */
   class Pistas {
@@ -218,6 +220,16 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String sepEmpieza() { try { pistas.empieza(); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
     @JavascriptInterface public String sepEstado() { return pistas.estado; }
     @JavascriptInterface public void sepPara() { pistas.para(); }
+    /** Hay trabajo para rato: que siga aunque se salga de la app. */
+    @JavascriptInterface public void fondo(String texto, int p) {
+      if (!Trabajo.activo && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+          && !getSharedPreferences("app", 0).getBoolean("avisos", false)) { // se pregunta una vez; sin permiso sigue igual, pero sin aviso
+        getSharedPreferences("app", 0).edit().putBoolean("avisos", true).apply();
+        runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, AVISOS));
+      }
+      Trabajo.va(MainActivity.this, texto, p);
+    }
+    @JavascriptInterface public void fondoFin(String texto, String cancion) { Trabajo.para(MainActivity.this); if (!seVe && !texto.isEmpty()) Trabajo.avisa(MainActivity.this, cancion, texto); }
     @JavascriptInterface public String letraAbre() { try { letra.abre(); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
     @JavascriptInterface public boolean letraEscribe(String b64) { try { letra.entra.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; } }
     @JavascriptInterface public String letraEmpieza(String base, String oido, String escribe, String trozos, String lenguas, String sup, boolean datos) { try { letra.empieza(base, oido, escribe, trozos, lenguas, sup, datos); return "ok"; } catch (Exception e) { return String.valueOf(e); } }

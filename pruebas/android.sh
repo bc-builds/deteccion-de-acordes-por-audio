@@ -5,6 +5,7 @@ trap 'echo "Falla la línea $LINENO: $BASH_COMMAND"' ERR
 P=io.github.bcbuilds.acordes
 adb install -r "$1"
 adb shell pm grant $P android.permission.RECORD_AUDIO
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 mira() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/u.xml | tr -d '\000' > ui.xml; }

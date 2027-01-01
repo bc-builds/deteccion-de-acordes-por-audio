@@ -29,6 +29,24 @@ ipcMain.on('busca', () => busca());
 ipcMain.on('instala', () => { if (estado === 'lista') instala(); });
 const AVISO = { title: 'Mozart', body: 'Hay una versión nueva. Se instalará sola al cerrar la app.' };
 
+// Mientras se separan las pistas: el avance se ve en la barra de tareas, y al cerrar se ofrece seguir en segundo plano
+let separando = false, cierra = false;
+ipcMain.on('fondo', (_e, p, aviso, cancion) => {
+  if (!win || win.isDestroyed()) return;
+  separando = p >= 0; win.setProgressBar(separando ? Math.min(1, p) : -1);
+  if (!separando && aviso && !win.isFocused()) {
+    const n = new Notification({ title: cancion || 'Mozart', body: aviso });
+    n.on('click', () => { if (win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.focus(); }); n.show(); win.flashFrame(true);
+  }
+});
+async function alCerrar(e) {
+  if (!separando || cierra) return;
+  e.preventDefault();
+  const { response } = await dialog.showMessageBox(win, { type: 'question', message: 'Mozart está separando las pistas', detail: 'Puede seguir en segundo plano. Te avisa cuando acabe.', buttons: ['Seguir en segundo plano', 'Cerrar y dejarlo a medias'], defaultId: 0, cancelId: 0, noLink: true });
+  if (response === 0) return win.minimize();
+  cierra = true; app.quit();
+}
+
 // Descarga la versión nueva en segundo plano y la instala al cerrar
 function actualizaMac() {
   const m = require('./mac'), sitio = m.sitio(app.getPath('exe')); let nueva = null, mirando = false, reabre = false;
@@ -57,6 +75,7 @@ function actualizaWindows() {
   instala = () => autoUpdater.quitAndInstall(true, true);
 }
 
+app.setAppUserModelId('io.github.bcbuilds.acordes'); // sin esto Windows no enseña los avisos
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -80,7 +99,8 @@ else {
     session.defaultSession.setPermissionCheckHandler((_w, p) => ok(p));
     // Las pistas en WAV van a Descargas/Mozart sin preguntar una a una
     session.defaultSession.on('will-download', (_e, item) => item.setSavePath(path.join(app.getPath('downloads'), 'Mozart', path.basename(item.getFilename()))));
-    win = new BrowserWindow({ width: 1100, height: 900, minWidth: 380, minHeight: 500, backgroundColor: '#131116', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+    win = new BrowserWindow({ width: 1100, height: 900, minWidth: 380, minHeight: 500, backgroundColor: '#131116', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
+    win.on('close', alCerrar); win.on('focus', () => win.flashFrame(false));
     if (!MAC) win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());

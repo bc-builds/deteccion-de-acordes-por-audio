@@ -1,6 +1,6 @@
 # Mozart
 
-Estudio de práctica para guitarra: saca los acordes de una canción (desde un archivo o por el micrófono), separa voz, batería, bajo, guitarra, piano, vientos y los demás instrumentos (solo los que suenan), mezcla hasta 16 pistas con las que te grabes encima, las guarda (también en WAV) pone la letra con los acordes encima (la busca o la escribe escuchando), enseña la melodía con su tablatura y lleva un metrónomo que sigue el pulso. Todo se hace en el propio aparato, sin enviar el audio a ningún sitio.
+Estudio de práctica para guitarra: saca los acordes de una canción (desde un archivo o por el micrófono), separa voz, batería, bajo, guitarra, piano, vientos y los demás instrumentos (solo los que suenan), mezcla hasta 16 pistas con las que te grabes encima, las guarda (también en WAV), pone la letra con los acordes encima (la busca o la escribe escuchando), enseña la melodía con su tablatura, trae afinador y lleva un metrónomo que sigue el pulso. Todo se hace en el propio aparato, sin enviar el audio a ningún sitio.
 
 ## Descargar
 
@@ -30,6 +30,7 @@ node pruebas/ritmo.js
 ffmpeg -y -i pruebas/mix.wav pruebas/mix.mp3
 node pruebas/interfaz.js
 node pruebas/letra-melodia.js
+node pruebas/afinador.js
 ```
 
 ## Créditos
