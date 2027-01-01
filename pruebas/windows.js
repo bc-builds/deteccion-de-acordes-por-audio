@@ -12,6 +12,8 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
     if (paginas.some(x => x.url === 'app://mozart/')) p = (await chromium.connectOverCDP(`http://127.0.0.1:${PUERTO}`)).contexts()[0].pages()[0];
   }
   if (!p) throw new Error('La ventana no se abre');
+  // Playwright desvía las descargas a su carpeta; aquí interesa ver dónde las deja la app
+  await (await p.context().browser().newBrowserCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'default' });
   await p.waitForFunction(() => document.getElementById('key').textContent === 'Tonalidad: Sol mayor', null, { timeout: 60000 });
   console.log('OK: analiza el ejemplo, versión', await p.evaluate(() => navigator.userAgent.match(/acordes-al-oido\/(\S+)/)?.[1]));
   await p.click('#mic');
@@ -25,6 +27,19 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
   await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 120000 });
   console.log('OK: separa las pistas en', (Date.now() - t) / 1000, 's, varios hilos:', await p.evaluate(() => crossOriginIsolated));
   await p.screenshot({ path: 'windows.png' });
+  await p.waitForFunction(() => /guardada/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
+  await p.click('#wav');
+  await p.waitForFunction(() => /Guardadas/.test(document.getElementById('wavm').textContent), null, { timeout: 30000 });
+  await espera(2000);
+  const fs = require('fs'), dir = require('path').join(process.env.MOZART_DESCARGAS || require('os').homedir() + '/Downloads', 'Mozart'), w = fs.readdirSync(dir);
+  console.log(w.map(f => f + ' ' + fs.statSync(dir + '/' + f).size).join('\n'));
+  if (w.length !== 4 || !w.every(f => f.endsWith('.wav') && fs.statSync(dir + '/' + f).size > 2e6)) throw new Error('Faltan WAV');
+  console.log('OK: guarda los 4 WAV');
+  await p.reload();
+  await p.waitForFunction(() => !document.getElementById('bar').hidden, null, { timeout: 60000 });
+  await p.click('#t-lista'); await p.click('#lista .o');
+  await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 30000 });
+  console.log('OK: la canción separada sigue ahí');
   app.kill();
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

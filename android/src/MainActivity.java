@@ -2,12 +2,18 @@ package io.github.bcbuilds.acordes;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -21,6 +27,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Arrays;
@@ -30,7 +37,7 @@ public class MainActivity extends Activity {
   // Dominio que Google reserva para contenido local; https hace falta para el micro
   static final String HOST = "appassets.androidplatform.net";
   static final String NUEVA = "https://github.com/bc-builds/deteccion-de-acordes-por-audio/releases/latest/download/index.html";
-  static final int MICRO = 1, ARCHIVO = 2;
+  static final int MICRO = 1, ARCHIVO = 2, DISCO = 3;
   WebView web;
   PermissionRequest pideMicro;
   ValueCallback<Uri[]> pideArchivo;
@@ -44,6 +51,7 @@ public class MainActivity extends Activity {
     web.getSettings().setJavaScriptEnabled(true);
     web.getSettings().setDomStorageEnabled(true);
     web.getSettings().setAllowFileAccess(false);
+    web.addJavascriptInterface(new Guardador(), "MozartAndroid"); // aquí solo se carga nuestra página
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
         if (!HOST.equals(r.getUrl().getHost())) return null;
@@ -91,6 +99,55 @@ public class MainActivity extends Activity {
   }
 
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+
+  /** Recibe un archivo a trozos desde la página y lo deja en Descargas/Mozart. */
+  class Guardador {
+    OutputStream sale;
+    Uri uri;
+
+    @JavascriptInterface public String abre(String nombre) {
+      try {
+        if (sale != null) { sale.close(); sale = null; }
+        if (nombre.contains("/") || nombre.contains("\\") || !nombre.endsWith(".wav")) return "nombre";
+        if (Build.VERSION.SDK_INT >= 29) {
+          ContentValues v = new ContentValues();
+          v.put(MediaStore.MediaColumns.DISPLAY_NAME, nombre);
+          v.put(MediaStore.MediaColumns.MIME_TYPE, "audio/x-wav");
+          v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Mozart");
+          v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+          uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+          sale = getContentResolver().openOutputStream(uri);
+        } else {
+          if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, DISCO));
+            return "permiso";
+          }
+          File d = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Mozart");
+          d.mkdirs();
+          uri = null;
+          sale = new FileOutputStream(new File(d, nombre));
+        }
+        return "ok";
+      } catch (Exception e) { return "error"; }
+    }
+
+    @JavascriptInterface public boolean escribe(String b64) {
+      try { sale.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface public boolean cierra() {
+      try {
+        sale.close();
+        sale = null;
+        if (uri != null) {
+          ContentValues v = new ContentValues();
+          v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+          getContentResolver().update(uri, v, null, null);
+        }
+        return true;
+      } catch (Exception e) { return false; }
+    }
+  }
 
   File descargada() { return new File(getFilesDir(), "index.html"); }
 

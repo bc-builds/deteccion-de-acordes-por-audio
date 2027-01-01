@@ -10,7 +10,7 @@ espera() { for _ in $(seq 50); do adb shell uiautomator dump /sdcard/u.xml >/dev
 espera 'Tonalidad: Sol mayor'
 echo "OK: analiza el ejemplo"
 pulsa() { # toca el elemento con ese texto
-  read -r x1 y1 x2 y2 < <(grep -oE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" ui.xml | head -1 | grep -oE 'bounds=.*' | grep -oE '[0-9]+' | tr '\n' ' '; echo)
+  read -r x1 y1 x2 y2 < <(grep -oE "text=\"$1\"[^>]*bounds=\"[^\"]+\"" ui.xml | tail -1 | grep -oE 'bounds=.*' | grep -oE '[0-9]+' | tr '\n' ' '; echo)
   adb shell input tap $(((x1+x2)/2)) $(((y1+y2)/2))
 }
 pulsa Pistas
@@ -21,6 +21,23 @@ pulsa 'Separar pistas'
 espera 'text="Mezclador"'
 echo "OK: separa las pistas"
 adb exec-out screencap -p > android.png
+adb shell input swipe 500 1600 500 400 300; sleep 1
+espera 'text="Guardar las 4 pistas en WAV"'
+pulsa 'Guardar las 4 pistas en WAV'
+espera 'Guardadas en Descargas'
+adb shell 'ls -l /sdcard/Download/Mozart/' | tee wav.txt
+[ "$(grep -c '\.wav' wav.txt)" = 4 ]
+adb shell 'head -c 4 "/sdcard/Download/Mozart/Canción de ejemplo - Bajo.wav"' | grep -q RIFF
+echo "OK: guarda los 4 WAV"
+sleep 5
+adb shell am force-stop $P
+adb shell am start -W -n $P/.MainActivity
+espera 'Tonalidad: Sol mayor'
+pulsa 'Mis canciones'
+espera 'text="Borrar'
+pulsa 'Canción de ejemplo[^"]*'
+espera 'text="Mezclador"'
+echo "OK: la canción separada sigue ahí al volver a abrir la app"
 adb shell input swipe 500 700 500 1900 300; sleep 1
 espera 'text="Escuchar"'
 pulsa Escuchar

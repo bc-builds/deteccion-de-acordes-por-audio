@@ -15,8 +15,10 @@ javac -encoding UTF-8 --release 11 -classpath "$JAR" -d salida/clases src/*.java
 "${BT}d8" --release --min-api 24 --lib "$JAR" --output salida $(find salida/clases -name '*.class')
 (cd salida && zip -q app.apk classes.dex)
 "${BT}zipalign" -f 4 salida/app.apk salida/alineado.apk
-# Clave de un solo uso: la página se actualiza sola sin reinstalar. Solo un cambio en
-# la parte Java obligaría a desinstalar e instalar de nuevo.
-keytool -genkeypair -keystore salida/clave.jks -storepass temporal -alias a -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Mozart
+# Con el secreto CLAVE_ANDROID (un .jks en base64) los APK nuevos se instalan encima de los viejos.
+# Sin él se usa una clave de un solo uso y hay que desinstalar antes, lo que borra las canciones guardadas.
+if [ -n "${CLAVE_ANDROID:-}" ]; then echo "$CLAVE_ANDROID" | base64 -d > salida/clave.jks; echo "Firma fija"
+else echo "Firma de un solo uso"; keytool -genkeypair -keystore salida/clave.jks -storepass temporal -alias a -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Mozart; fi
 "${BT}apksigner" sign --ks salida/clave.jks --ks-pass pass:temporal --out salida/Mozart-Android.apk salida/alineado.apk
 "${BT}apksigner" verify salida/Mozart-Android.apk
+rm salida/clave.jks

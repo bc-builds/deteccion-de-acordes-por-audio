@@ -54,6 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash android/construir.sh ${{ github.run_number }}
+        env: { CLAVE_ANDROID: '${{ secrets.CLAVE_ANDROID }}' }
       - name: Prueba en un emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

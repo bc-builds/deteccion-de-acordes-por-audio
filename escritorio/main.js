@@ -21,10 +21,12 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     protocol.handle('app', sirve);
-    // La página solo puede usar el micro y copiar texto
-    const ok = p => p === 'media' || p === 'clipboard-sanitized-write';
+    // La página solo puede usar el micro, copiar texto y guardar sus canciones
+    const ok = p => p === 'media' || p === 'clipboard-sanitized-write' || p === 'persistent-storage';
     session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(ok(p)));
     session.defaultSession.setPermissionCheckHandler((_w, p) => ok(p));
+    // Las pistas en WAV van a Descargas/Mozart sin preguntar una a una
+    session.defaultSession.on('will-download', (_e, item) => item.setSavePath(path.join(app.getPath('downloads'), 'Mozart', path.basename(item.getFilename()))));
     win = new BrowserWindow({ width: 1100, height: 900, minWidth: 380, minHeight: 500, backgroundColor: '#131116', autoHideMenuBar: true });
     win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
