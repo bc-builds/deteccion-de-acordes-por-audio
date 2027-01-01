@@ -1,0 +1,25 @@
+// Con la app abierta en el emulador: una canción de 4 minutos, separada en los dos modos, midiendo tiempo y memoria.
+const { execSync } = require('child_process'), sh = c => execSync(c, { encoding: 'utf8' }), espera = ms => new Promise(r => setTimeout(r, ms));
+const APP = 'io.github.bcbuilds.acordes';
+(async () => {
+  sh(`adb shell am force-stop ${APP}`); sh('adb logcat -c'); sh(`adb shell am start -W -n ${APP}/.MainActivity`); await espera(6000);
+  const pid = sh(`adb shell pidof ${APP}`).trim(); sh(`adb forward tcp:9555 localabstract:webview_devtools_remote_${pid}`);
+  const t = (await (await fetch('http://127.0.0.1:9555/json')).json()).find(x => x.type === 'page'), w = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, mal) => { w.onopen = ok; w.onerror = mal; });
+  let id = 0; const js = e => new Promise((ok, mal) => { const k = ++id, f = m => { const d = JSON.parse(m.data); if (d.id !== k) return; w.removeEventListener('message', f); d.result?.exceptionDetails ? mal(new Error(JSON.stringify(d.result.exceptionDetails).slice(0, 400))) : ok(d.result?.result?.value); }; w.addEventListener('message', f); w.send(JSON.stringify({ id: k, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true } })); });
+  const hasta = async (e, seg, que) => { const t0 = Date.now(); while (Date.now() - t0 < seg * 1000) { if (await js(e)) return (Date.now() - t0) / 1000; await espera(1000); mem(); } console.log(await js("document.getElementById('spm').textContent+' | '+document.getElementById('msg').textContent")); throw new Error('No llega: ' + que); };
+  let pico = 0; const mem = () => { try { let s = 0; for (const p of sh("adb shell ps -A -o PID,RSS,NAME").split('\n')) if (/acordes|sandboxed_process/.test(p)) s += +p.trim().split(/\s+/)[1] / 1024; pico = Math.max(pico, Math.round(s)); } catch { } };
+  await hasta("!document.getElementById('bar').hidden", 60, 'ejemplo');
+  await js(`(()=>{const n=44100*240,b=new ArrayBuffer(44+n*4),v=new DataView(b),o=new Int16Array(b,44),W=(a,x)=>[...x].forEach((c,i)=>v.setUint8(a+i,c.charCodeAt(0)));W(0,'RIFF');v.setUint32(4,36+n*4,true);W(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,44100,true);v.setUint32(28,176400,true);v.setUint16(32,4,true);v.setUint16(34,16,true);W(36,'data');v.setUint32(40,n*4,true);
+    const C=[[130.8,164.8,196],[196,246.9,293.7],[220,261.6,329.6],[174.6,220,261.6]];for(let i=0;i<n;i++){const t=i/44100,c=C[Math.floor(t/2)%4],u=t%.5;let s=0;for(const f of c)s+=Math.sin(6.2832*f*t)+.4*Math.sin(12.566*f*t);s=s*.08*Math.exp(-u*2)+.25*Math.sin(6.2832*c[0]/2*t)+(u<.08?(Math.random()-.5)*.5*Math.exp(-u*40):0);o[i*2]=s*20000;o[i*2+1]=s*18000}
+    const d=new DataTransfer();d.items.add(new File([b],'larga.wav',{type:'audio/wav'}));const f=document.getElementById('file');f.files=d.files;f.dispatchEvent(new Event('change'))})()`);
+  console.log('OK: analiza 4 minutos en', await hasta("document.getElementById('ttl').textContent==='larga'&&!document.getElementById('bar').hidden", 180, 'analizar'), 's');
+  await js("document.getElementById('t-pistas').click()");
+  for (const [b, k, n] of [['split', 3, 'rápida'], ['mejor', 5, 'máxima calidad']]) {
+    pico = 0; await js(`document.getElementById('${b}').click()`);
+    const s = await hasta(`!document.getElementById('mixw').hidden&&Object.keys(Player.tr||{}).length===${k}`, 900, n);
+    const nivel = await js("Object.entries(Player.tr).map(([k,v])=>{let m=0;for(let i=0;i<v[0].length;i+=50)m=Math.max(m,Math.abs(v[0][i]));return k+' '+m}).join(', ')");
+    console.log(`OK: ${n}, 4 minutos en ${s} s, memoria de la app ${pico} MB, picos: ${nivel}`);
+    await hasta("/guardada|guardarla/.test(document.getElementById('msg').textContent)", 90, 'guardar'); const m = await js("document.getElementById('msg').textContent"); console.log(m); if (!/Se queda guardada/.test(m)) process.exit(1);
+  }
+  process.exit(0);
+})().catch(e => { console.error(String(e)); try { console.log(sh("adb logcat -d | grep -iE 'FATAL|AndroidRuntime|onnx|lowmemory|has died|am_kill|chromium.*ERROR' | tail -30")); } catch { } process.exit(1); });

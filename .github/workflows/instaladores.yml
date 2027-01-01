@@ -50,9 +50,11 @@ jobs:
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - run: bash android/construir.sh ${{ github.run_number }}
         env: { CLAVE_ANDROID: '${{ secrets.CLAVE_ANDROID }}' }
       - name: Prueba en un emulador
@@ -64,7 +66,7 @@ jobs:
           IMG='system-images;android-35;google_apis;x86_64'
           (yes 2>/dev/null || true) | sdkmanager --install emulator platform-tools "$IMG" > /dev/null
           echo no | avdmanager create avd -n prueba -k "$IMG" -d pixel_6
-          emulator -avd prueba -memory 8192 -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect > emulador.log 2>&1 & EMU=$!
+          emulator -avd prueba -memory 4096 -cores 4 -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect > emulador.log 2>&1 & EMU=$!
           for i in $(seq 100); do
             kill -0 $EMU 2>/dev/null || { echo 'El emulador se ha cerrado'; cat emulador.log; exit 1; }
             [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
@@ -73,6 +75,7 @@ jobs:
           done
           sleep 15
           bash pruebas/android.sh android/salida/Mozart-Android.apk
+          node pruebas/android-larga.js
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: captura-android, path: android.png, if-no-files-found: ignore }

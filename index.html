@@ -271,6 +271,7 @@ p.metOn=v=>{p.met.on=v;nextC=0;ci=0;p.clicks=[];if(p.free())return p.start()};p.
 {
 const $=i=>document.getElementById(i),E=Engine,P=Player,SR=P.SR,$$=q=>document.querySelectorAll(q);
 const NM={en:[['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B']],es:[['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'],['Do','Re♭','Re','Mi♭','Mi','Fa','Sol♭','Sol','La♭','La','Si♭','Si']]};
+const APK=window.MozartAndroid;
 let data=null,segs=[],key=null,cur=-1,sig='',live=null,song=false,job=0,title='Sin canción',tt=0,shown=null,loop=null,drag=false,beat=null,wavePk=null,tab='acordes';
 const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'),rest=()=>new Promise(r=>setTimeout(r));
 $('capo').innerHTML=Array.from({length:10},(_,i)=>`<option value="${i}">${i?'Traste '+i:'Sin cejilla'}</option>`).join('');$('mbar').value=4;
@@ -407,26 +408,36 @@ $('mix').onchange=e=>{if('a'in e.target.dataset){const x=propia(e);pinta1(x);wav
 $('pres').onclick=e=>{const p=e.target.dataset.pre;if(!p)return;const g=P.tr.guitarra?'guitarra':'resto';mute={voz:p==='voz',[g]:p==='sin'};solo={[g]:p==='solo'};gains()};
 const pinta1=x=>{const o=x.off+x.aj*SR/1000|0;pk[x.k]=peaks(j=>x.b[0][j-o]||0,P.n)};
 const ocupa=v=>{document.querySelector('.modos').hidden=v;$('sp').hidden=!v;if(v)$('sp').firstChild.style.width='0'};
-function resetMix(){if(wk){wk.terminate();wk=null}if(P.rec)para();mute={};solo={};vol={};pk={};ocupa(false);const poca=(navigator.deviceMemory||8)<(crossOriginIsolated?4:8);$('split').disabled=!song;$('split6').disabled=!song||poca;$('spm').textContent=!song?'Abre primero una canción.':poca?'A este aparato le falta memoria para la máxima calidad.':'';$('wavm').textContent='';mezclador()}
+function resetMix(){if(wk){wk.terminate();wk=null}if(P.rec)para();mute={};solo={};vol={};pk={};ocupa(false);const poca=APK&&APK.sepCalidad?!APK.sepCalidad():(navigator.deviceMemory||8)<4;$('split').disabled=!song;$('split6').disabled=!song||poca;$('spm').textContent=!song?'Abre primero una canción.':poca?'A este aparato le falta memoria para la máxima calidad.':'';$('wavm').textContent='';mezclador()}
 function conPistas(t){P.tr=t;const m=P.mix[0],v=Object.values(t).map(x=>x[0]);for(const k in t)pk[k]=peaks(j=>t[k][0][j],P.n);pk.resto=peaks(j=>{let s=m[j];for(const x of v)s-=x[j];return s},P.n);mezclador()}
 function separa(modo){if(!song||wk)return;const id=job,n=P.n,f=b=>{const o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=b[i]/32768;return o};
-  const fail=e=>{wk&&wk.terminate();wk=null;ocupa(false);mezclador();const t=/no-modelo|loading|import|script/i.test(e||'')||!e?'Aquí no está ese separador. Instala la última versión de Mozart.':'No he podido separar esta canción. Puede que al aparato le falte memoria: cierra otras apps y prueba otra vez'+(modo==='calidad'?', o usa la rápida.':'.');$('spm').textContent=t;if(P.tr)msg(t)};
+  if(APK&&!APK.sepAbre){$('spm').textContent='Para separar hace falta la última versión de Mozart. Desinstala esta e instala la nueva.';return}
+  const fail=e=>{wk&&wk.terminate();wk=null;ocupa(false);mezclador();const t=/no-modelo|loading|import|script/i.test(e||'')||!e?'Aquí no está ese separador. Instala la última versión de Mozart.':'No he podido separar esta canción. Puede que al aparato le falte memoria: cierra otras apps y prueba otra vez'+(modo==='calidad'?', o usa la rápida.':'.')+(e?' Detalle: '+String(e).slice(0,140):'');$('spm').textContent=t;if(P.tr)msg(t)};
   $('sepa').hidden=false;$('mixw').hidden=$('tuyas').hidden=true;ocupa(true);$('spm').textContent='Preparando el separador…';
-  try{wk=new Worker('pistas/'+(modo==='calidad'?'calidad':'worker')+'.js',{type:'module'})}catch(e){return fail()}let t1=0,p1=0;const mio=wk;
+  if(APK)wk=nativo(modo);else try{wk=new Worker('pistas/'+(modo==='calidad'?'calidad':'worker')+'.js',{type:'module'})}catch(e){return fail()}let t1=0,p1=0;const mio=wk;
   wk.onerror=e=>{e.preventDefault();if(wk===mio)fail(e.message)};
   wk.onmessage=async({data:d})=>{if(id!==job||wk!==mio)return;const w=$('sp').firstChild.style;
     if(d.fase==='modelo')w.width=d.p*12+'%';
-    else if(d.fase==='separa'){if(!t1){t1=performance.now();p1=d.p}const q=d.p>p1?(performance.now()-t1)/(d.p-p1)*(1-d.p)/1000:0;w.width=12+d.p*86+'%';$('spm').textContent='Separando… '+Math.round(d.p*100)+' %'+(q>4?', quedan unos '+(q>90?Math.round(q/60)+' minutos':Math.round(q/5)*5+' segundos'):'')+'. Puedes seguir tocando mientras.'}
+    else if(d.fase==='separa'){if(!t1){t1=performance.now();p1=d.p}const q=d.p>p1+.02?(performance.now()-t1)/(d.p-p1)*(1-d.p)/1000:0;w.width=12+d.p*86+'%';$('spm').textContent='Separando… '+Math.round(d.p*100)+' %'+(q>4?', quedan unos '+(q>90?Math.round(q/60)+' minutos':Math.round(q/5)*5+' segundos'):'')+'. Puedes seguir tocando mientras.'}
     else if(d.fase==='error')fail(d.e);
     else{wk.terminate();wk=null;ocupa(false);$('spm').textContent='';mute={};solo={};conPistas(d.pistas);msg('Pistas separadas. Ajusta el volumen de cada una en Pistas.');
       // sin voz ni batería los acordes se oyen mejor
       const t=P.tr,y=mono(j=>(P.mix[0][j]+P.mix[1][j]-t.voz[0][j]-t.voz[1][j]-t.bateria[0][j]-t.bateria[1][j])/65536,n);let a=0,fin='Pistas separadas.';for(let i=0;i<y.length;i+=7)a+=y[i]*y[i];
       if(Math.sqrt(a*7/y.length)>.01){const r=await E.analyze(y,SR/4,rest);if(id!==job||live)return;data=r;redo();fin='Pistas separadas y acordes repasados sin la voz ni la batería.'}
       if(id===job&&!live)msg(fin+(await guarda()?' Se queda guardada en Mis canciones.':' No he podido guardarla: puede que falte espacio.'))}};
-  const L=f(P.mix[0]),R=f(P.mix[1]);wk.postMessage({L,R},[L.buffer,R.buffer])}
+  if(!APK){const L=f(P.mix[0]),R=f(P.mix[1]);wk.postMessage({L,R},[L.buffer,R.buffer])}}
 $('split').onclick=()=>separa('rapida');$('split6').onclick=$('mejor').onclick=()=>{if(P.rec)para();separa('calidad')};
 
 /* Pistas propias: grabar encima o añadir un archivo */
+// En Android separa la propia app, con código nativo: más rápido y con mucha menos memoria que en la página
+const pausa=ms=>new Promise(r=>setTimeout(r,ms));
+async function enTrozos(a,f){const b=new Uint8Array(a.buffer,a.byteOffset,a.byteLength),K=3*2**18;for(let i=0;i<b.length;i+=K){const z=Math.min(b.length,i+K);let s='';for(let j=i;j<z;j+=8192)s+=String.fromCharCode(...b.subarray(j,Math.min(z,j+8192)));if(!f(btoa(s)))throw'espacio';await rest()}}
+function nativo(modo){const w={vivo:true,terminate(){if(w.vivo){w.vivo=false;APK.sepPara()}}},di=d=>w.vivo&&w.onmessage({data:d}),n=P.n,mix=P.mix,ks=['voz','bateria','bajo',...(modo==='calidad'?['guitarra','piano']:[])];
+  (async()=>{try{let r=APK.sepAbre();if(r!=='ok')throw r;for(const c of mix){await enTrozos(c,s=>w.vivo&&APK.sepEscribe(s));di({fase:'modelo',p:.5})}if(!w.vivo)return;r=APK.sepEmpieza(modo==='calidad');if(r!=='ok')throw r;
+    for(;;){await pausa(400);if(!w.vivo)return;const e=APK.sepEstado();if(e==='listo')break;if(!e.startsWith('va '))throw e;di({fase:'separa',p:+e.slice(3)})}
+    const o={};for(const k of ks){const b=new Int16Array(await(await fetch('/salida/'+k+'.pcm')).arrayBuffer());if(b.length!==n*2)throw'incompleta';o[k]=[b.subarray(0,n),b.subarray(n)]}di({fase:'listo',pistas:o})}
+  catch(e){di({fase:'error',e:String(e)})}})();return w}
+
 const wmsg=t=>{$('wavm').textContent=t;$('wavm').scrollIntoView({block:'nearest'})};
 async function propiaNueva(nombre,b,off){let i=1;while(P.ex.some(x=>x.k==='x'+i))i++;const x={k:'x'+i,nombre,b,off,aj:0};P.ex.push(x);pinta1(x);mezclador();const id=job,ok=await guarda(true,x);if(id===job)wmsg(ok?'Pista guardada con la canción.':'La pista suena, pero no he podido guardarla: puede que falte espacio.')}
 let graba=null;
@@ -470,9 +481,8 @@ async function pinta(){const l=(await lista()).sort((a,b)=>b.fecha-a.fecha),u=$(
 function wav(k){const n=P.n,m=P.mix,t=P.tr||{},X=P.ex.find(x=>x.k===k),O=X?X.off+X.aj*SR/1000|0:0,T=Object.values(t),o=new Int16Array(n*2+22),v=new DataView(o.buffer),w=(a,x)=>[...x].forEach((c,i)=>v.setUint8(a+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n*4,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,SR,true);v.setUint32(28,SR*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*4,true);
   for(let c=0;c<2;c++){const x=X?i=>X.b[c][i-O]||0:k==='resto'?i=>{let s=m[c][i];for(const y of T)s-=y[c][i];return Math.max(-32768,Math.min(32767,s))}:i=>t[k][c][i];for(let i=0;i<n;i++)o[22+i*2+c]=x(i)}return o}
-const APK=window.MozartAndroid;
 async function aArchivo(nombre,o){
-  if(APK){const r=APK.abre(nombre);if(r!=='ok')throw r;const b=new Uint8Array(o.buffer),K=3*2**18;for(let i=0;i<b.length;i+=K){let s='';for(let j=i;j<Math.min(b.length,i+K);j+=8192)s+=String.fromCharCode(...b.subarray(j,Math.min(b.length,i+K,j+8192)));if(!APK.escribe(btoa(s)))throw'espacio';await rest()}if(!APK.cierra())throw'espacio';return}
+  if(APK){const r=APK.abre(nombre);if(r!=='ok')throw r;await enTrozos(o,s=>APK.escribe(s));if(!APK.cierra())throw'espacio';return}
   const d=new Blob([o],{type:'audio/wav'});
   if('claude'in window){const s=await window.claude.use('downloads');if(!s)throw'no';await s.save({filename:nombre,data:d});return}
   const a=document.createElement('a');a.href=URL.createObjectURL(d);a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,400))}

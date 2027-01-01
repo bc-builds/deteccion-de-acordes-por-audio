@@ -8,11 +8,12 @@ async function carga() {
   if (red) return;
   let n = 0; const suma = k => { n += k; postMessage({ fase: 'modelo', p: Math.min(1, n / 73e6) }); };
   const base = new URL('.', import.meta.url), nucleos = navigator.hardwareConcurrency || 2;
-  // una sola red, que usa todos los núcleos si hay hilos (en Android no): gasta cerca de 2 GB, y con dos no cabría
+  // una sola red, que usa todos los núcleos si hay hilos (en Android no), porque gasta bastante memoria
   const hilos = self.crossOriginIsolated ? Math.min(8, nucleos > 4 ? nucleos - 1 : nucleos) : 1;
-  const [wasm, m] = await Promise.all(['ort.wasm', 'demucs.onnx'].map(u => baja(new URL(u, base), suma)));
+  const partes = Array.from({ length: 11 }, (_, i) => 'demucs-' + String(i).padStart(2, '0'));
+  const [wasm, ...m] = await Promise.all(['ort.wasm', ...partes.map(p => p + '.onnx')].map(u => baja(new URL(u, base), suma)));
   const w = new Worker(new URL('red.js', base), { type: 'module' });
-  await pide(w, { wasm: wasm.buffer, modelos: { demucs: m }, hilos }, [wasm.buffer, m.buffer]); red = w;
+  await pide(w, { wasm: wasm.buffer, modelos: Object.fromEntries(partes.map((p, i) => [p, m[i]])), hilos }, [wasm, ...m].map(a => a.buffer)); red = w;
 }
 const re = new Float64Array(N), im = new Float64Array(N);
 const refleja = i => i < 0 ? -i : i >= L ? 2 * (L - 1) - i : i;
