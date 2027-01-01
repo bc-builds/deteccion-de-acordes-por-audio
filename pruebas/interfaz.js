@@ -1,7 +1,7 @@
 const{chromium}=require('playwright');let mal=0;const ok=(n,c,x='')=>{console.log(c?'ok ':'MAL',n,x);if(!c)mal++};
 (async()=>{const S=__dirname,srv=await require('./servidor')(0),U='http://localhost:'+srv.address().port+'/';
 const b=await chromium.launch({args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+S+'/mix.wav','--autoplay-policy=no-user-gesture-required']});
-const c=await b.newContext({viewport:{width:1100,height:900}}),p=await c.newPage();p.on('pageerror',e=>ok('sin errores',0,e.message));
+const c=await b.newContext({viewport:{width:1100,height:900}}),p=await c.newPage();for(const u of['https://lrclib.net/**','**/pistas/letra.js'])await c.route(u,r=>r.abort());p.on('pageerror',e=>ok('sin errores',0,e.message));
 const t=s=>p.textContent(s),foto=n=>p.screenshot({path:`${S}/${n}.png`}),tab=k=>p.click('#t-'+k),arriba=()=>p.evaluate(()=>scrollTo(0,0));
 const list=()=>p.$$eval('#song button span',a=>a.map(x=>x.textContent).join(' '));
 await p.goto(U);await p.waitForSelector('#bar:not([hidden])');
@@ -56,7 +56,7 @@ await p.click('#atver');ok('atril: vuelve al dibujo',await p.isVisible('#atn')&&
 await p.reload();await p.waitForSelector('#bar:not([hidden])');await tab('letra');ok('letra: se queda guardada',/verso nuevo/.test(await t('#hoja')));ok('novedades: recién instalada no molestan',!await p.isVisible('#novedades'));
 // con la voz aparte, a ojo: dos frases con un silencio en medio
 await p.evaluate(()=>{const n=Player.n,v=new Int16Array(n);for(const[a,b]of[[2,5],[9,12]])for(let i=a*44100;i<b*44100;i++)v[i]=8000*Math.sin(i*.05);Player.tr={voz:[v,v]}});await p.click('#letcam');await p.fill('#lett','');await p.click('#letok');await p.fill('#lett','la casa de la colina\nel perro de la vecina');await p.click('#letok');ok('letra: sigue la voz',await LT().then(l=>Math.abs(l.t[0]-2)<.3&&Math.abs(l.t[1]-9)<.3),(await LT()).t.join());
-await p.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith('letra.'))localStorage.removeItem(k);localStorage.setItem('novedades','5')});await p.reload();await p.waitForSelector('#novedades[open]');ok('novedades: salen al actualizar',await p.locator('#novl li').count()===1,await t('#novl'));await p.click('#novok');await p.reload();await p.waitForSelector('#bar:not([hidden])');ok('novedades: solo una vez',!await p.isVisible('#novedades'));
+await p.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith('letra.'))localStorage.removeItem(k);localStorage.setItem('novedades','6')});await p.reload();await p.waitForSelector('#novedades[open]');ok('novedades: salen al actualizar',await p.locator('#novl li').count()===1,await t('#novl'));await p.click('#novok');await p.reload();await p.waitForSelector('#bar:not([hidden])');ok('novedades: solo una vez',!await p.isVisible('#novedades'));
 await p.setViewportSize({width:390,height:844});await tab('lista');await p.evaluate(()=>open_('pistas'));ok('las pestañas siguen a la activa',await p.evaluate(()=>{const r=i=>document.getElementById(i).getBoundingClientRect();return r('t-acordes').left>-20&&r('t-pistas').right<=innerWidth}));await p.setViewportSize({width:1100,height:900});
 // modo atril
 await tab('acordes');await p.click('#aten');ok('atril: acorde y siguiente',await t('#atn')==='Sol'&&await t('#atx')==='Re'&&/^Luego, en 4 tiempos$/.test(await t('#atq')),await t('#atq'));

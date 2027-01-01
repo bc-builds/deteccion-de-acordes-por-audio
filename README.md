@@ -1,6 +1,6 @@
 # Mozart
 
-Estudio de práctica para guitarra: saca los acordes de una canción (desde un archivo o por el micrófono), separa voz, batería, bajo, guitarra, piano, vientos y los demás instrumentos (solo los que suenan), mezcla hasta 16 pistas con las que te grabes encima, las guarda (también en WAV) busca la letra y pone los acordes encima, enseña la melodía con su tablatura y lleva un metrónomo que sigue el pulso. Todo se hace en el propio aparato, sin enviar el audio a ningún sitio.
+Estudio de práctica para guitarra: saca los acordes de una canción (desde un archivo o por el micrófono), separa voz, batería, bajo, guitarra, piano, vientos y los demás instrumentos (solo los que suenan), mezcla hasta 16 pistas con las que te grabes encima, las guarda (también en WAV) pone la letra con los acordes encima (la busca o la escribe escuchando), enseña la melodía con su tablatura y lleva un metrónomo que sigue el pulso. Todo se hace en el propio aparato, sin enviar el audio a ningún sitio.
 
 ## Descargar
 
@@ -35,3 +35,5 @@ node pruebas/letra-melodia.js
 ## Créditos
 
 Ver [pistas/LICENCIAS.txt](pistas/LICENCIAS.txt).
+
+La grabación `pruebas/voz.ogg` es de LibriSpeech (CC BY 4.0), fragmento 5703-47212-0000. El modelo que escribe la letra está en la rama `modelos`, de donde lo bajan las apps: no la borres.

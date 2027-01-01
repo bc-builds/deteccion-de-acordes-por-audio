@@ -156,3 +156,13 @@ Las dos con la misma licencia MIT: Copyright (c) 2022 Anjok07; Copyright (c) 201
 ----
 Reconocer instrumentos: YAMNet, de Google (convertido a ONNX y recortado a las familias de instrumentos): https://github.com/tensorflow/models/tree/master/research/audioset/yamnet
 Copyright The TensorFlow Authors. Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
+
+----
+Whisper small (reconoce la letra; se baja aparte): https://github.com/openai/whisper
+Convertido a partir de sherpa-onnx (Apache 2.0): https://github.com/k2-fsa/sherpa-onnx
+
+MIT License
+
+Copyright (c) 2022 OpenAI
+
+(El mismo texto de la licencia MIT que aparece arriba.)

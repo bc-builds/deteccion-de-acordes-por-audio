@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
   final Pistas pistas = new Pistas();
   final Handler luego = new Handler(Looper.getMainLooper());
   Actualizador nueva;
+  Letrista letra;
   PermissionRequest pideMicro;
   ValueCallback<Uri[]> pideArchivo;
 
@@ -48,6 +49,7 @@ public class MainActivity extends Activity {
     super.onCreate(b);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     nueva = new Actualizador(this);
+    letra = new Letrista(new File(getFilesDir(), "letra"), getCacheDir(), Runtime.getRuntime().availableProcessors(), () -> ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).isActiveNetworkMetered());
     web = new WebView(this);
     setContentView(web);
     web.getSettings().setJavaScriptEnabled(true);
@@ -64,6 +66,7 @@ public class MainActivity extends Activity {
         try {
           String p = String.valueOf(r.getUrl().getPath());
           if (p.equals("/")) return new WebResourceResponse("text/html", "utf-8", getAssets().open("index.html"));
+          if (p.equals("/salida/letra.json")) return new WebResourceResponse("application/json", "utf-8", new FileInputStream(new File(getCacheDir(), "letra.json")));
           if (p.matches("/salida/\\w+\\.(pcm|json)")) return new WebResourceResponse("application/octet-stream", null, new FileInputStream(new File(pistas.carpeta, p.substring(8))));
           if (p.matches("/pistas/[\\w.-]+")) return new WebResourceResponse(p.endsWith("js") ? "text/javascript" : p.endsWith(".wasm") ? "application/wasm" : "application/octet-stream", null, getAssets().open(p.substring(1)));
         } catch (IOException e) { /* sigue abajo */ }
@@ -96,7 +99,7 @@ public class MainActivity extends Activity {
   @Override protected void onStop() {
     super.onStop();
     luego.postDelayed(() -> {
-      if (pideArchivo == null && pideMicro == null && !pistas.trabaja()) web.evaluateJavascript("!!window.libre&&libre()", r -> { if ("true".equals(r)) nueva.instala(false); });
+      if (pideArchivo == null && pideMicro == null && !pistas.trabaja() && !letra.trabaja()) web.evaluateJavascript("!!window.libre&&libre()", r -> { if ("true".equals(r)) nueva.instala(false); });
     }, 8000);
   }
 
@@ -117,7 +120,7 @@ public class MainActivity extends Activity {
     pideArchivo = null;
   }
 
-  @Override protected void onDestroy() { luego.removeCallbacksAndMessages(null); nueva.cierra(); pistas.para(); web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { luego.removeCallbacksAndMessages(null); nueva.cierra(); letra.para(); pistas.para(); web.destroy(); super.onDestroy(); }
 
   /** Separa en un hilo aparte. La canción entra a trozos y las pistas salen como archivos en /salida/. */
   class Pistas {
@@ -215,6 +218,11 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String sepEmpieza() { try { pistas.empieza(); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
     @JavascriptInterface public String sepEstado() { return pistas.estado; }
     @JavascriptInterface public void sepPara() { pistas.para(); }
+    @JavascriptInterface public String letraAbre() { try { letra.abre(); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
+    @JavascriptInterface public boolean letraEscribe(String b64) { try { letra.entra.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; } }
+    @JavascriptInterface public String letraEmpieza(String base, String oido, String escribe, String trozos, String lenguas, String sup, boolean datos) { try { letra.empieza(base, oido, escribe, trozos, lenguas, sup, datos); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
+    @JavascriptInterface public String letraEstado() { return letra.estado; }
+    @JavascriptInterface public void letraPara() { letra.para(); }
     @JavascriptInterface public String nueva() { return nueva.estado; }
     @JavascriptInterface public int nuevaVersion() { return nueva.version(); }
     @JavascriptInterface public String nuevaResultado() { return nueva.resultado; }

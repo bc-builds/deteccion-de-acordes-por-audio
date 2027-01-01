@@ -52,6 +52,14 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
   await p.click('#t-lista'); await p.click('#lista .o');
   await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 30000 });
   console.log('OK: la canción separada sigue ahí');
+  // Escribe la letra de una grabación de voz, bajando el modelo de verdad
+  await p.evaluate(() => { document.getElementById('sola').value = 'no'; });
+  await p.setInputFiles('#file', require('path').join(__dirname, 'voz.ogg'));
+  await p.waitForFunction(() => document.getElementById('ttl').textContent === 'voz', null, { timeout: 60000 });
+  await p.click('#t-letra'); const t1 = Date.now(); await p.click('#letoi');
+  await p.waitForFunction(() => !document.getElementById('letv').hidden || /No he|Aquí no/.test(document.getElementById('leto').textContent), null, { timeout: 300000 });
+  const letra = await p.evaluate(() => letraDe() ? letraDe().txt.replace(/\s+/g, ' ') : document.getElementById('leto').textContent);
+  console.log('OK: escribe la letra en', (Date.now() - t1) / 1000, 's:', letra); if (!/white paint/i.test(letra)) throw new Error('No entiende la voz');
   app.kill();
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -9,7 +9,7 @@ JAR=$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
 rm -rf salida && mkdir -p salida/assets salida/clases
 mkdir salida/assets/pistas
 cp ../index.html salida/assets/
-cp ../pistas/*.onnx ../pistas/LICENCIAS.txt salida/assets/pistas/
+cp ../pistas/*.onnx ../pistas/*.txt salida/assets/pistas/
 # motor de las redes para Android (onnxruntime, de Microsoft, MIT)
 ORT=onnxruntime-android-1.31.1
 curl -sSfL --retry 3 -o salida/ort.aar "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.31.1/$ORT.aar"

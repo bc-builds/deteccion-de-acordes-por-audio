@@ -13,6 +13,13 @@ const APP = 'io.github.bcbuilds.acordes';
   await hasta("/última versión/.test(document.getElementById('acte').textContent)", 60, 'buscar a mano'); console.log('OK: busca a mano,', await js("document.getElementById('actv').textContent+': '+document.getElementById('acte').textContent"));
   sh('adb exec-out screencap -p > android-ajustes.png');
   await js("document.getElementById('sola').value='no'"); // es una canción inventada: no hay letra que buscar
+  // escribe la letra de una grabación de voz, bajando el modelo de verdad
+  await js(`(()=>{const s=atob('${require('fs').readFileSync(__dirname + '/voz.ogg').toString('base64')}'),b=Uint8Array.from(s,c=>c.charCodeAt(0)),d=new DataTransfer();d.items.add(new File([b],'voz.ogg',{type:'audio/ogg'}));const f=document.getElementById('file');f.files=d.files;f.dispatchEvent(new Event('change'))})()`);
+  await hasta("document.getElementById('ttl').textContent==='voz'&&!document.getElementById('bar').hidden", 90, 'abrir la voz');
+  await js("document.getElementById('t-letra').click();document.getElementById('letoi').click()"); pico = 0;
+  await hasta("/datos|wifi/.test(document.getElementById('leto').textContent)?(document.getElementById('letod').click(),false):!document.getElementById('letv').hidden||/No he/.test(document.getElementById('leto').textContent)", 400, 'escribir la letra');
+  { const l = await js("letraDe()?letraDe().txt.replace(/\\s+/g,' '):document.getElementById('leto').textContent"); console.log('OK: escribe la letra, memoria', pico, 'MB:', l); if (!/white paint/i.test(l)) throw new Error('No entiende la voz'); }
+  sh('adb exec-out screencap -p > android-letra.png');
   await js(`(()=>{const n=44100*240,b=new ArrayBuffer(44+n*4),v=new DataView(b),o=new Int16Array(b,44),W=(a,x)=>[...x].forEach((c,i)=>v.setUint8(a+i,c.charCodeAt(0)));W(0,'RIFF');v.setUint32(4,36+n*4,true);W(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,44100,true);v.setUint32(28,176400,true);v.setUint16(32,4,true);v.setUint16(34,16,true);W(36,'data');v.setUint32(40,n*4,true);
     const C=[[130.8,164.8,196],[196,246.9,293.7],[220,261.6,329.6],[174.6,220,261.6]];for(let i=0;i<n;i++){const t=i/44100,c=C[Math.floor(t/2)%4],u=t%.5;let s=0;for(const f of c)s+=Math.sin(6.2832*f*t)+.4*Math.sin(12.566*f*t);s=s*.08*Math.exp(-u*2)+.25*Math.sin(6.2832*c[0]/2*t)+(u<.08?(Math.random()-.5)*.5*Math.exp(-u*40):0);o[i*2]=s*20000;o[i*2+1]=s*18000}
     const d=new DataTransfer();d.items.add(new File([b],'larga.wav',{type:'audio/wav'}));const f=document.getElementById('file');f.files=d.files;f.dispatchEvent(new Event('change'))})()`);
