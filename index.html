@@ -336,8 +336,8 @@ const window_=(f,n)=>Math.max(...f)>n?Math.min(...f.filter(v=>v>0)):1;
 /* Secciones */
 const TABS={acordes:'Acordes',letra:'Letra',pistas:'Pistas',lista:'Mis canciones',metronomo:'Metrónomo',cancion:'Canción',ajustes:'Ajustes'};
 $('tabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button role="tab" id="t-${k}" data-t="${k}" aria-controls="p-${k}">${v}</button>`).join('');
-function open_(k){tab=k;document.body.dataset.tab=k;for(const t in TABS){$('p-'+t).hidden=t!==k;$('t-'+t).setAttribute('aria-selected',t===k);$('t-'+t).tabIndex=t===k?0:-1}if(k==='pistas')waves();if(k==='acordes')neck(shown);if(k==='letra')letraBaja(1)}
-$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){open_(b.dataset.t);b.scrollIntoView({block:'nearest',inline:'center'})}};
+function open_(k){tab=k;document.body.dataset.tab=k;for(const t in TABS){$('p-'+t).hidden=t!==k;$('t-'+t).setAttribute('aria-selected',t===k);$('t-'+t).tabIndex=t===k?0:-1}{const b=$('t-'+k),u=$('tabs');u.scrollLeft=b.offsetLeft-u.offsetLeft-(u.clientWidth-b.offsetWidth)/2}if(k==='pistas')waves();if(k==='acordes')neck(shown);if(k==='letra')letraBaja(1)}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b)open_(b.dataset.t)};
 $('tabs').onkeydown=e=>{const k=Object.keys(TABS),d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();e.stopPropagation();open_(k[(k.indexOf(tab)+d+k.length)%k.length]);$('t-'+tab).focus()}};
 
 /* Mástil grande, dibujado a tamaño real de pantalla */
