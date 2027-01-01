@@ -1,6 +1,8 @@
 1. Arrastra Mozart a la carpeta Aplicaciones.
 2. Ábrelo desde Aplicaciones. El Mac dirá que no puede comprobar la app: pulsa Aceptar o Listo, no la pases a la papelera.
-3. Abre Ajustes del Sistema > Privacidad y seguridad, baja hasta el final y pulsa «Abrir igualmente» junto a Mozart.
+3. Según tu Mac:
+   - macOS 13 o posterior: Ajustes del Sistema > Privacidad y seguridad, baja hasta el final y pulsa «Abrir igualmente» junto a Mozart.
+   - macOS 12: Preferencias del Sistema > Seguridad y privacidad > General, y pulsa «Abrir igualmente» (o «Abrir de todos modos»).
 4. Pon tu contraseña o tu huella y pulsa Abrir.
 
 Solo hay que hacerlo la primera vez. Pasa porque Mozart no está en la App Store ni tiene la firma de pago de Apple.
