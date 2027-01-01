@@ -28,6 +28,7 @@ input[type=range]{accent-color:var(--dot);height:32px;margin:0;cursor:pointer}
 #song_{line-height:1.25}#ttl{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#meta{display:flex;gap:4px 16px;flex-wrap:wrap;color:var(--mute);font-size:15px}
 #mic::before{content:"";width:12px;height:12px;border-radius:50%;background:#fff}#mic[aria-pressed=true]::before{border-radius:2px;background:var(--red)}
 .btn input{position:absolute;opacity:0;width:1px;height:1px}
+#nueva{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:var(--p1);border-block:1px solid var(--line);padding-block:8px;margin-bottom:8px;font-size:16px}#nueva p{flex:1 1 240px}
 #info{min-height:26px;font-size:16px;color:var(--mute)}
 #lvl{height:4px;background:var(--p2);border-radius:2px;margin-top:6px;overflow:hidden}#lvl i,.pro i{display:block;height:100%;width:0;background:var(--dot)}
 /* escenario */
@@ -94,10 +95,11 @@ label.f{display:flex;align-items:center;gap:10px;color:var(--mute)}
 @media(prefers-reduced-motion:no-preference){#leds i{transition:background .12s}}
 </style></head><body>
 <header class="in" id="top">
-<div id="logo"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#2a262f"/><path d="M22 76V24H35L50 55L65 24H78V70H70V43L54 74H46L30 43V76Z" fill="#f2e7d5"/><ellipse cx="67" cy="73" rx="12" ry="9" transform="rotate(-20 67 73)" fill="#e4573f"/></svg><h1>Mozart</h1></div>
+<div id="logo"><svg viewBox="22 24 64 68" aria-hidden="true"><path d="M54 88C47 88 27 59 25 43C23.500 31 37 26 54 26C71 26 84.500 31 83 43C81 59 61 88 54 88Z" fill="#e4573f"/><path d="M38 41V51M46 36V62M54 44V72M62 36V62M70 41V51" stroke="#f2e7d5" stroke-width="5" stroke-linecap="round"/></svg><h1>Mozart</h1></div>
 <div id="song_"><div id="ttl">Sin canción</div><div id="meta"><span id="key"></span><span id="bpm"></span></div></div>
 <div class="row" id="acts"><label class="btn">Abrir canción<input id="file" type="file" accept="audio/*,video/mp4"></label><button id="mic" class="pri" aria-pressed="false">Escuchar</button></div>
 </header>
+<div class="in" id="nueva" hidden><p role="status"></p><div class="row"><button id="nsi"></button><button id="nno">Ahora no</button></div></div>
 <div class="in" id="info"><p id="msg" role="status"></p><div id="lvl" hidden><i></i></div></div>
 <div id="scene"><div class="in" id="stage"><div><div id="now">–</div><div id="sub"></div></div><div id="next"></div></div>
 <svg id="neck" role="img"></svg></div>
@@ -462,7 +464,8 @@ const tx=async(modo,f)=>{const b=await base();return new Promise((ok,mal)=>{cons
 const lista=()=>tx('readonly',l=>l.getAll()).catch(()=>[]);
 const huella=a=>{let h=a.length;for(let i=0;i<a.length;i+=97)h=Math.imul(h,31)+a[i]|0;return h+'.'+a.length};
 // guarda la canción; con soloFicha no vuelve a escribir el audio que ya estaba, solo la pista nueva
-async function guarda(soloFicha,x){const t=P.tr,m=P.mix,h=ficha,c=x=>new Blob(x[0]===x[1]?[x[0]]:x),mb=x=>(x[0]===x[1]?2:4)*x[0].length/1e6;if(!h)return false;
+let guardando=0;async function guarda(a,b){guardando++;try{return await guardaYa(a,b)}finally{guardando--}}
+async function guardaYa(soloFicha,x){const t=P.tr,m=P.mix,h=ficha,c=x=>new Blob(x[0]===x[1]?[x[0]]:x),mb=x=>(x[0]===x[1]?2:4)*x[0].length/1e6;if(!h)return false;
   const a={id:h,titulo:title,seg:P.n/SR,fecha:Date.now(),pulso:beat,datos:data,acordes:name0(),pistas:filas().length,ex:P.ex.map(({k,nombre,off,aj,b})=>({k,nombre,off,aj,mono:b[0]===b[1]})),mb:mb(m)+(t?Object.values(t).reduce((s,v)=>s+mb(v),0):0)+P.ex.reduce((s,v)=>s+mb(v.b),0)};
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});const ya=soloFicha&&(await lista()).some(l=>l.id===h);let b;if(!ya){b={mix:c(m)};for(const k in t||{})b[k]=c(t[k])}
     await tx('readwrite',(l,u)=>{if(b)u.put(b,h);for(const y of ya?(x?[x]:[]):P.ex)u.put(c(y.b),h+'#'+y.k);l.put(a)});pinta();return true}catch(e){console.error(e);return false}}
@@ -541,5 +544,19 @@ $('best').onclick=()=>{let b=0,bs=-1;for(let k=0;k<8;k++){let s=-k*.01*(segs.len
 $('copy').onclick=async()=>{const k=capo(),t=title+(key?'\nTonalidad: '+note(key.r)+(key.m?' menor':' mayor'):'')+(beat?'\nPulso: '+Math.round(beat.bpm)+' BPM':'')+(k?'\nCejilla: traste '+k:'')+'\n\n'+segs.filter(s=>!s.c.n).map(s=>mmss(s.a)+'  '+name(s.c,k)).join('\n');try{await navigator.clipboard.writeText(t);$('copy').textContent='Copiado';setTimeout(()=>$('copy').textContent='Copiar acordes',1800)}catch{msg('El navegador no me deja copiar.')}};
 let ow=0,oh=0;const ro=new ResizeObserver(()=>{if(ow===innerWidth&&oh===innerHeight)return;ow=innerWidth;oh=innerHeight;ribbon();const c=cur;place();if(c===cur)show(cur);wave(true);waves()});ro.observe($('rib'));
 open_('acordes');mui();resetMix();render(true);show(-1);pinta();demo();
+
+/* Versiones nuevas en Android: la app las baja y las instala; aquí solo se avisa */
+window.libre=()=>!(P.on||P.met.on||P.rec||wk||live||guardando||$('wav').disabled||$('info').classList.contains('busy'));
+if(APK&&APK.nueva){let no={},hace=null,pedida=false;
+  const mira=()=>{if(document.hidden)return;const e=APK.nueva(),k=e.split(' ')[0]||(APK.nuevaPermiso()?'':'permiso');let t='',b='';hace=null;
+    if(k==='permiso'){if(!localStorage.getItem('sinPermiso')){t='Mozart puede actualizarse sola. Solo tienes que darle permiso una vez.';b='Dar permiso';hace=()=>APK.nuevaPide()}}
+    else if(k==='datos'){t='Hay una versión nueva. Se bajará sola cuando tengas wifi.';b='Bajar con datos';hace=()=>{pedida=true;APK.nuevaBaja()}}
+    else if(k==='baja'){if(pedida)t='Bajando la versión nueva… '+Math.round(e.slice(5)*100)+' %'}
+    else if(k==='lista'){const s=APK.nuevaSola();t=s?'Hay una versión nueva. Se pondrá sola cuando salgas de Mozart.':'Hay una versión nueva lista para instalar. No se borra ninguna canción.';b=s?'Ponerla ya':'Instalar';hace=()=>APK.nuevaInstala()}
+    else if(k==='instala')t='Preparando la versión nueva…';
+    else if(k==='error'){t='No se ha podido instalar la versión nueva ('+e.slice(6,80)+').';b='Probar otra vez';hace=()=>APK.nuevaInstala()}
+    const n=$('nueva');n.hidden=!t||!!no[k];n.dataset.k=k;if(n.firstChild.textContent!==t)n.firstChild.textContent=t;$('nsi').hidden=$('nno').hidden=!b;$('nsi').textContent=b};
+  $('nsi').onclick=()=>{hace&&hace();mira()};$('nno').onclick=()=>{const k=$('nueva').dataset.k;no[k]=1;if(k==='permiso')localStorage.setItem('sinPermiso','1');mira()};
+  setInterval(mira,2000);document.addEventListener('visibilitychange',mira);mira()}
 }
 </script></body></html>

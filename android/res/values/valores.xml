@@ -7,4 +7,5 @@
     <item name="android:windowBackground">@color/fondo</item>
   </style>
   <color name="fondo">#131116</color>
+  <color name="icono_fondo">#1c1920</color>
 </resources>

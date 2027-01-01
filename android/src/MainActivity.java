@@ -5,12 +5,13 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.ContentValues;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.WindowManager;
@@ -23,34 +24,30 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.Arrays;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-/** Muestra index.html y lo mantiene al día con la última versión publicada en GitHub. */
+/** Muestra index.html, separa las pistas y se mantiene al día con la última versión publicada en GitHub. */
 public class MainActivity extends Activity {
   // Dominio que Google reserva para contenido local; https hace falta para el micro
   static final String HOST = "appassets.androidplatform.net";
-  static final String NUEVA = "https://github.com/bc-builds/deteccion-de-acordes-por-audio/releases/latest/download/index.html";
   static final int MICRO = 1, ARCHIVO = 2, DISCO = 3;
   WebView web;
   final Pistas pistas = new Pistas();
+  final Handler luego = new Handler(Looper.getMainLooper());
+  Actualizador nueva;
   PermissionRequest pideMicro;
   ValueCallback<Uri[]> pideArchivo;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    olvidaDescargaVieja();
+    nueva = new Actualizador(this);
     web = new WebView(this);
     setContentView(web);
     web.getSettings().setJavaScriptEnabled(true);
@@ -66,7 +63,7 @@ public class MainActivity extends Activity {
         if (!HOST.equals(r.getUrl().getHost())) return null;
         try {
           String p = String.valueOf(r.getUrl().getPath());
-          if (p.equals("/")) return new WebResourceResponse("text/html", "utf-8", pagina());
+          if (p.equals("/")) return new WebResourceResponse("text/html", "utf-8", getAssets().open("index.html"));
           if (p.matches("/salida/\\w+\\.pcm")) return new WebResourceResponse("application/octet-stream", null, new FileInputStream(new File(pistas.carpeta, p.substring(8))));
           if (p.matches("/pistas/[\\w.-]+")) return new WebResourceResponse(p.endsWith("js") ? "text/javascript" : p.endsWith(".wasm") ? "application/wasm" : "application/octet-stream", null, getAssets().open(p.substring(1)));
         } catch (IOException e) { /* sigue abajo */ }
@@ -91,7 +88,16 @@ public class MainActivity extends Activity {
       }
     });
     web.loadUrl("https://" + HOST + "/");
-    new Thread(this::actualiza).start();
+  }
+
+  @Override protected void onStart() { super.onStart(); luego.removeCallbacksAndMessages(null); nueva.busca(false); }
+
+  /** Al salir de la app, si no está haciendo nada, se pone la versión nueva. */
+  @Override protected void onStop() {
+    super.onStop();
+    luego.postDelayed(() -> {
+      if (pideArchivo == null && pideMicro == null && !pistas.trabaja()) web.evaluateJavascript("!!window.libre&&libre()", r -> { if ("true".equals(r)) nueva.instala(false); });
+    }, 8000);
   }
 
   static void concede(PermissionRequest r) { r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); }
@@ -108,7 +114,7 @@ public class MainActivity extends Activity {
     pideArchivo = null;
   }
 
-  @Override protected void onDestroy() { pistas.para(); web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { luego.removeCallbacksAndMessages(null); nueva.cierra(); pistas.para(); web.destroy(); super.onDestroy(); }
 
   /** Separa en un hilo aparte. La canción entra a trozos y las pistas salen como archivos en /salida/. */
   class Pistas {
@@ -118,6 +124,8 @@ public class MainActivity extends Activity {
     Thread hilo;
     volatile String estado = "";
     int vez;
+
+    synchronized boolean trabaja() { return hilo != null || entra != null; }
 
     synchronized void para() {
       if (sep != null) sep.para = true;
@@ -188,6 +196,12 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String sepEmpieza(boolean calidad) { try { pistas.empieza(calidad); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
     @JavascriptInterface public String sepEstado() { return pistas.estado; }
     @JavascriptInterface public void sepPara() { pistas.para(); }
+    @JavascriptInterface public String nueva() { return nueva.estado; }
+    @JavascriptInterface public boolean nuevaPermiso() { return nueva.permiso(); }
+    @JavascriptInterface public boolean nuevaSola() { return nueva.sola(); }
+    @JavascriptInterface public void nuevaPide() { runOnUiThread(nueva::pidePermiso); }
+    @JavascriptInterface public void nuevaBaja() { nueva.busca(true); }
+    @JavascriptInterface public void nuevaInstala() { runOnUiThread(() -> nueva.instala(true)); }
 
     OutputStream sale;
     Uri uri;
@@ -234,45 +248,5 @@ public class MainActivity extends Activity {
         return true;
       } catch (Exception e) { return false; }
     }
-  }
-
-  File descargada() { return new File(getFilesDir(), "index.html"); }
-
-  InputStream pagina() throws IOException {
-    return descargada().exists() ? new FileInputStream(descargada()) : getAssets().open("index.html");
-  }
-
-  /** Si se instala un APK nuevo, manda la página que trae dentro. */
-  void olvidaDescargaVieja() {
-    int v = version();
-    SharedPreferences p = getSharedPreferences("app", 0);
-    if (p.getInt("version", 0) != v) { descargada().delete(); p.edit().putInt("version", v).apply(); }
-  }
-
-  int version() {
-    try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
-    catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }
-  }
-
-  /** Baja la última página en segundo plano; se verá la próxima vez que se abra la app. */
-  void actualiza() {
-    try {
-      HttpURLConnection c = (HttpURLConnection) new URL(NUEVA).openConnection();
-      c.setConnectTimeout(15000);
-      c.setReadTimeout(30000);
-      if (c.getResponseCode() != 200) return;
-      ByteArrayOutputStream o = new ByteArrayOutputStream();
-      try (InputStream in = c.getInputStream()) {
-        byte[] b = new byte[16384];
-        for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
-      }
-      String s = o.toString("UTF-8");
-      if (!s.contains("<script id=\"engine\">") || !s.trim().endsWith("</html>")) return; // incompleta
-      Matcher m = Pattern.compile("name=\"mozart-version\" content=\"(\\d{1,8})\"").matcher(s);
-      if (!m.find() || Integer.parseInt(m.group(1)) <= version()) return; // no es más nueva que la del APK
-      File t = new File(getFilesDir(), "index.tmp");
-      try (FileOutputStream f = new FileOutputStream(t)) { o.writeTo(f); }
-      t.renameTo(descargada());
-    } catch (IOException e) { /* sin internet: sigue con la que hay */ }
   }
 }
