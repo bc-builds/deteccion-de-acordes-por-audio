@@ -21,7 +21,15 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
   console.log('OK: el micro se abre');
   await p.click('#mic');
   // Separa el ejemplo, que ya trae batería y bajo
-  await p.click('#t-ajustes'); await p.click('#demo');
+  await p.click('#t-ajustes');
+  if (process.argv[3] !== 'actualizada') {
+    await p.waitForFunction(() => !document.getElementById('actb').disabled && !document.getElementById('actb').hidden, null, { timeout: 60000 }); await p.click('#actb');
+    await p.waitForFunction(() => /última versión|No he podido/.test(document.getElementById('acte').textContent), null, { timeout: 60000 });
+    const r = await p.textContent('#actv') + ': ' + await p.textContent('#acte'); console.log('OK: busca a mano,', r);
+    // En los Mac de GitHub, su API a veces no responde por exceso de peticiones
+    if (!/última versión/.test(r) && process.platform !== 'darwin') throw new Error(r);
+  }
+  await p.click('#demo');
   await p.waitForFunction(() => !document.getElementById('bar').hidden, null, { timeout: 60000 });
   if (process.argv[3] === 'actualizada') {
     await p.click('#t-pistas'); await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 30000 });

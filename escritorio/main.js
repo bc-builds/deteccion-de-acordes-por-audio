@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, powerSaveBlocker, protocol, Menu, Notification, dialog, systemPreferences } = require('electron');
+const { app, BrowserWindow, session, powerSaveBlocker, protocol, Menu, Notification, dialog, systemPreferences, ipcMain } = require('electron');
 const fs = require('fs/promises'), path = require('path');
 const MAC = process.platform === 'darwin';
 
@@ -21,22 +21,42 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Edición', submenu: [{ role: 'undo', label: 'Deshacer' }, { role: 'redo', label: 'Rehacer' }, { type: 'separator' }, { role: 'cut', label: 'Cortar' }, { role: 'copy', label: 'Copiar' }, { role: 'paste', label: 'Pegar' }, { role: 'selectAll', label: 'Seleccionar todo' }] },
   { label: 'Ventana', submenu: [{ role: 'minimize', label: 'Minimizar' }, { role: 'togglefullscreen', label: 'Pantalla completa' }, { role: 'close', label: 'Cerrar' }] }]);
 
+// Cómo va la actualización, para enseñarlo en Ajustes: "" · "busca" · "nada" · "baja 0.5" · "lista" · "sinred" · "fija" (no se puede cambiar donde está)
+let win, estado = '', busca = () => {}, instala = () => {};
+const pon = e => { if (estado === 'lista' || e === estado) return; estado = e; if (win && !win.isDestroyed()) win.webContents.send('estado', e); };
+ipcMain.on('mozart', e => { e.returnValue = { version: app.getVersion(), estado }; });
+ipcMain.on('busca', () => busca());
+ipcMain.on('instala', () => { if (estado === 'lista') instala(); });
+const AVISO = { title: 'Mozart', body: 'Hay una versión nueva. Se instalará sola al cerrar la app.' };
+
+// Descarga la versión nueva en segundo plano y la instala al cerrar
 function actualizaMac() {
-  const m = require('./mac'), sitio = m.sitio(app.getPath('exe')); let nueva = null, mirando = false;
-  if (!sitio) return;
-  const mira = async () => {
-    if (nueva || mirando) return; mirando = true;
+  const m = require('./mac'), sitio = m.sitio(app.getPath('exe')); let nueva = null, mirando = false, reabre = false;
+  if (!sitio) return pon('fija');
+  busca = async () => {
+    if (nueva || mirando) return; mirando = true; pon('busca');
     try {
-      nueva = await m.baja(app.getVersion(), path.join(app.getPath('userData'), 'nueva'));
-      if (nueva) new Notification({ title: 'Mozart', body: 'Hay una versión nueva. Se instalará sola al cerrar la app.' }).show();
-    } catch (e) { console.error('Actualización:', e.message); }
+      nueva = await m.baja(app.getVersion(), path.join(app.getPath('userData'), 'nueva'), undefined, x => pon('baja ' + x.toFixed(2)));
+      pon(nueva ? 'lista' : 'nada');
+      if (nueva) new Notification(AVISO).show();
+    } catch (e) { console.error('Actualización:', e.message); pon('sinred'); }
     mirando = false;
   };
-  app.on('will-quit', () => { if (nueva) m.cambia(nueva, sitio, process.pid); });
-  mira(); setInterval(mira, 6 * 3600e3);
+  instala = () => { reabre = true; app.quit(); };
+  app.on('will-quit', () => { if (nueva) m.cambia(nueva, sitio, process.pid, reabre); });
+}
+function actualizaWindows() {
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.on('checking-for-update', () => pon('busca'));
+  autoUpdater.on('update-not-available', () => pon('nada'));
+  autoUpdater.on('update-available', () => pon('baja 0'));
+  autoUpdater.on('download-progress', p => pon('baja ' + (p.percent / 100).toFixed(2)));
+  autoUpdater.on('update-downloaded', () => pon('lista'));
+  autoUpdater.on('error', e => { console.error('Actualización:', e.message); pon('sinred'); });
+  busca = () => autoUpdater.checkForUpdatesAndNotify(AVISO).catch(() => pon('sinred'));
+  instala = () => autoUpdater.quitAndInstall(true, true);
 }
 
-let win;
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -60,20 +80,13 @@ else {
     session.defaultSession.setPermissionCheckHandler((_w, p) => ok(p));
     // Las pistas en WAV van a Descargas/Mozart sin preguntar una a una
     session.defaultSession.on('will-download', (_e, item) => item.setSavePath(path.join(app.getPath('downloads'), 'Mozart', path.basename(item.getFilename()))));
-    win = new BrowserWindow({ width: 1100, height: 900, minWidth: 380, minHeight: 500, backgroundColor: '#131116', autoHideMenuBar: true });
+    win = new BrowserWindow({ width: 1100, height: 900, minWidth: 380, minHeight: 500, backgroundColor: '#131116', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
     if (!MAC) win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());
     win.loadURL('app://mozart/');
     powerSaveBlocker.start('prevent-display-sleep');
-    // Descarga la versión nueva en segundo plano y la instala al cerrar
-    if (app.isPackaged && MAC) actualizaMac();
-    else if (app.isPackaged) {
-      const { autoUpdater } = require('electron-updater');
-      autoUpdater.on('error', e => console.error('Actualización:', e.message));
-      const mira = () => autoUpdater.checkForUpdatesAndNotify({ title: 'Mozart', body: 'Hay una versión nueva. Se instalará sola al cerrar la app.' }).catch(() => {});
-      mira(); setInterval(mira, 6 * 3600e3);
-    }
+    if (app.isPackaged) { if (MAC) actualizaMac(); else actualizaWindows(); busca(); setInterval(() => busca(), 6 * 3600e3); }
   });
   app.on('window-all-closed', () => app.quit());
 }

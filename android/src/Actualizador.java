@@ -36,6 +36,8 @@ class Actualizador {
   final Activity app;
   /** "" nada · "datos" hay una nueva y se espera al wifi · "baja 0.5" · "lista" · "instala" · "error …" */
   volatile String estado = "";
+  /** Cómo ha ido la última búsqueda: "" · "busca" · "nada" (no hay más nueva) · "sinred" (no ha podido) */
+  volatile String resultado = "";
   boolean trabaja, aMano, pregunta;
 
   final BroadcastReceiver aviso = new BroadcastReceiver() {
@@ -96,9 +98,10 @@ class Actualizador {
 
   void busca(final boolean conDatos) {
     synchronized (this) { if (trabaja) return; trabaja = true; }
+    resultado = "busca";
     new Thread(() -> {
-      try { mira(conDatos); }
-      catch (Exception e) { Log.i("Mozart", "actualización: " + e); estado = bajada() > 0 ? "lista" : ""; } // sin internet: otra vez será
+      try { mira(conDatos); resultado = "nada"; }
+      catch (Exception e) { Log.i("Mozart", "actualización: " + e); estado = bajada() > 0 ? "lista" : ""; resultado = "sinred"; } // sin internet: otra vez será
       finally { synchronized (Actualizador.this) { trabaja = false; } }
     }).start();
   }
@@ -123,10 +126,11 @@ class Actualizador {
       s = o.toString("UTF-8");
     } finally { c.disconnect(); }
     Matcher m = Pattern.compile("name=\"mozart-version\" content=\"(\\d{1,8})\"").matcher(s);
-    if (!m.find()) return;
+    if (!m.find()) throw new IOException("no dice la versión");
     int v = Integer.parseInt(m.group(1));
     Log.i("Mozart", "publicada " + v + ", instalada " + version() + ", bajada " + hay);
-    if (v <= Math.max(version(), hay) || v == app.getSharedPreferences("app", 0).getInt("descartada", 0)) return;
+    if (v <= Math.max(version(), hay)) { if (hay == 0) estado = ""; return; }
+    if (v == app.getSharedPreferences("app", 0).getInt("descartada", 0)) throw new IOException("la versión " + v + " ya se descartó");
     if (!conDatos && ((ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered()) { if (hay == 0) estado = "datos"; return; }
     baja(v, hay);
   }

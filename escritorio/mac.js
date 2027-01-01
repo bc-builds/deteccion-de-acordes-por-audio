@@ -14,7 +14,7 @@ function sitio(exe) {
 }
 
 /** Devuelve la app nueva ya preparada en `carpeta`, o null si no hay nada más nuevo que `version`. */
-async function baja(version, carpeta, api = API) {
+async function baja(version, carpeta, api = API, va = () => {}) {
   const r = await fetch(api, { headers: { accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error('GitHub responde ' + r.status);
   const d = await r.json(), f = d.assets.find(x => x.name === 'Mozart-Mac.dmg');
@@ -24,7 +24,8 @@ async function baja(version, carpeta, api = API) {
   fs.rmSync(carpeta, { recursive: true, force: true }); fs.mkdirSync(disco, { recursive: true });
   const b = await fetch(f.browser_download_url), h = crypto.createHash('sha256');
   if (!b.ok) throw new Error('la descarga responde ' + b.status);
-  await pipeline(Readable.fromWeb(b.body), async function* (s) { for await (const t of s) { h.update(t); yield t; } }, fs.createWriteStream(dmg));
+  const total = +b.headers.get('content-length') || f.size || 1; let van = 0; va(0);
+  await pipeline(Readable.fromWeb(b.body), async function* (s) { for await (const t of s) { h.update(t); va(Math.min(1, (van += t.length) / total)); yield t; } }, fs.createWriteStream(dmg));
   if (h.digest('hex') !== f.digest.slice(7)) throw new Error('la descarga no ha llegado bien');
   await haz('hdiutil', 'attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', disco, dmg);
   try { await haz('ditto', path.join(disco, 'Mozart.app'), app); } finally { await haz('hdiutil', 'detach', '-force', disco).catch(() => {}); }
@@ -33,9 +34,9 @@ async function baja(version, carpeta, api = API) {
   return app;
 }
 
-/** Espera a que se cierre el proceso `pid` y pone la app nueva. Si algo falla, deja la que había. */
-function cambia(nueva, app, pid) {
+/** Espera a que se cierre el proceso `pid` y pone la app nueva. Si algo falla, deja la que había. Con `abre`, la vuelve a abrir. */
+function cambia(nueva, app, pid, abre) {
   const vieja = path.join(path.dirname(nueva), 'vieja.app');
-  spawn('/bin/sh', ['-c', 'while kill -0 "$3" 2>/dev/null; do sleep 0.3; done; rm -rf "$4"; mv "$2" "$4" && { mv "$1" "$2" || { rm -rf "$2"; mv "$4" "$2"; }; }; rm -rf "$4"', 'sh', nueva, app, String(pid), vieja], { detached: true, stdio: 'ignore' }).unref();
+  spawn('/bin/sh', ['-c', 'while kill -0 "$3" 2>/dev/null; do sleep 0.3; done; rm -rf "$4"; mv "$2" "$4" && { mv "$1" "$2" || { rm -rf "$2"; mv "$4" "$2"; }; }; rm -rf "$4"; if [ -n "$5" ]; then open "$2"; fi', 'sh', nueva, app, String(pid), vieja, abre ? '1' : ''], { detached: true, stdio: 'ignore' }).unref();
 }
 module.exports = { sitio, baja, cambia };

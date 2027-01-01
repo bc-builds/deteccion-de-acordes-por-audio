@@ -38,8 +38,10 @@ jobs:
           if (-not $exe) { throw 'No se ha instalado' }
           node pruebas/windows.js $exe.FullName
           if ($LASTEXITCODE) { exit 1 }
+          node pruebas/windows-actualiza.js $exe.FullName escritorio\dist
+          if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
-        with: { name: captura-windows, path: windows.png }
+        with: { name: captura-windows, path: 'windows*.png' }
       - uses: actions/upload-artifact@v4
         with:
           name: instalador-windows

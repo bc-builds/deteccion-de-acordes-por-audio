@@ -216,6 +216,9 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String sepEstado() { return pistas.estado; }
     @JavascriptInterface public void sepPara() { pistas.para(); }
     @JavascriptInterface public String nueva() { return nueva.estado; }
+    @JavascriptInterface public int nuevaVersion() { return nueva.version(); }
+    @JavascriptInterface public String nuevaResultado() { return nueva.resultado; }
+    @JavascriptInterface public void nuevaBusca() { nueva.busca(false); }
     @JavascriptInterface public boolean nuevaPermiso() { return nueva.permiso(); }
     @JavascriptInterface public boolean nuevaSola() { return nueva.sola(); }
     @JavascriptInterface public void nuevaPide() { runOnUiThread(nueva::pidePermiso); }
