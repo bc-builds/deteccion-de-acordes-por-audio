@@ -34,7 +34,7 @@ input[type=range]{accent-color:var(--dot);height:32px;margin:0;cursor:pointer}
 /* escenario */
 #stage{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;min-height:138px;padding-block:4px 12px}
 #now{font-size:clamp(88px,15vw,150px);font-weight:800;line-height:1;letter-spacing:-.045em;white-space:nowrap;width:max-content}
-sup{font-size:.5em;line-height:0;letter-spacing:-.01em;margin-left:.06em}#sub{min-height:25px;color:var(--mute)}
+sup{font-size:.5em;line-height:0;letter-spacing:-.01em;margin-left:.06em}#sub{color:var(--mute)}
 #next{display:grid;grid-template-columns:auto auto;gap:4px 14px;align-items:center;font-size:32px;font-weight:700;line-height:1.05}
 #next span{display:block;font-size:16px;font-weight:400;color:var(--mute)}#next svg{width:clamp(62px,8vw,88px)}
 #neck{width:100%;display:block}
@@ -92,6 +92,24 @@ label.f{display:flex;align-items:center;gap:10px;color:var(--mute)}
  #tabs{order:0;margin:0}body:not([data-tab=acordes]) #neck{display:none}#top{grid-template-columns:auto auto minmax(0,1fr);padding-block:6px;gap:4px 14px}#logo h1{display:none}#logo svg{width:32px}#acts{grid-column:auto;order:0;flex-wrap:nowrap}#acts>*{min-height:40px;padding-block:5px;white-space:nowrap}#song_{order:1;text-align:right}#info:not(.busy){display:none}
  #scene{display:grid;grid-template-columns:36vw minmax(0,1fr)}#stage{margin:0;padding-right:0;grid-template-columns:minmax(0,1fr);gap:0;padding-block:0}#now{font-size:80px}#next{font-size:22px;display:flex}#next svg{display:none}#next span{display:inline}#rib{height:62px}#trk{inset-block:5px 14px}
  #bar .in{display:grid;grid-template-columns:auto auto auto minmax(80px,1fr) auto auto auto auto;padding-block:4px;gap:6px}#wv,#t0,#t1{order:0}#wv{height:38px}#play{width:46px;height:46px;min-height:0}.tb{min-height:44px;min-width:58px}}
+/* modo atril: lo justo para tocar, y que se lea de lejos */
+#aten{margin-top:8px}body:not([data-tab=acordes]) #aten{display:none}#aten svg{width:20px;height:20px}
+#atril{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg);color:var(--ink)}
+#atril[open]{display:grid;grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}#atril::backdrop{background:var(--bg)}
+#ata{background:var(--ivory);color:#1b161a;--dot:var(--red);display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr);gap:1.5vh 24px;padding:max(12px,env(safe-area-inset-top)) 20px 18px}
+#atc{display:flex;justify-content:space-between;align-items:center;gap:16px}#atc b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#atc button{flex:none;background:none;border-color:#b3a48c;color:#1b161a}
+#atril :focus-visible{outline-color:var(--dot)}
+#atn{text-align:center;font-weight:800;font-size:min(42vw,20vh);line-height:1;letter-spacing:-.045em;white-space:nowrap}#atn span{display:inline-block}
+#atd{display:flex;justify-content:center;min-height:0}#atd svg{height:100%;width:auto;max-width:100%;display:block}
+#atp{display:flex;gap:8px;height:14px}#atp i{flex:1;border-radius:7px;background:#d6c6ac;overflow:hidden}#atp i::before{content:"";display:block;height:100%;width:100%;background:var(--red);transform-origin:0 0;transform:scaleX(var(--v,0))}
+#atl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 20px;min-height:128px}#atq{color:var(--mute);font-size:19px}#atx{font-size:60px;font-weight:800;line-height:1.05;letter-spacing:-.03em;white-space:nowrap}#atm svg{display:block;height:100px;width:auto}
+#atb{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:10px;align-items:center;padding:10px 20px max(14px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}#atb>*{min-height:62px;font-size:18px;padding-inline:6px;position:relative}
+#atplay{width:70px;height:70px;border-radius:50%}#atplay svg{width:32px}#atb select{position:absolute;inset:0;opacity:0;width:100%;height:100%}#atb label:focus-within{outline:3px solid var(--ivory);outline-offset:2px}
+@media(min-aspect-ratio:1/1){
+ #atril[open]{grid-template:minmax(0,1fr) auto/minmax(0,2fr) minmax(250px,1fr)}
+ #ata{grid-row:1/3;grid-template:auto minmax(0,1fr) auto/minmax(0,1.15fr) minmax(0,1fr)}#atc,#atp{grid-column:1/-1}#atn{align-self:center;font-size:min(21vw,46vh)}
+ #atl{grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;text-align:center;gap:10px;padding:10px;min-height:0}#atl>div{max-width:100%}#atx{font-size:min(60px,15vh)}#atm svg{height:25vh}
+ #atb{grid-template-columns:1fr 1fr;padding:10px 14px max(10px,env(safe-area-inset-bottom))}#atb>*{min-height:50px}#atplay{width:100%;height:50px;border-radius:10px}#atplay svg{width:26px}}
 @media(prefers-reduced-motion:no-preference){#leds i{transition:background .12s}}
 </style></head><body>
 <header class="in" id="top">
@@ -101,7 +119,7 @@ label.f{display:flex;align-items:center;gap:10px;color:var(--mute)}
 </header>
 <div class="in" id="nueva" hidden><p role="status"></p><div class="row"><button id="nsi"></button><button id="nno">Ahora no</button></div></div>
 <div class="in" id="info"><p id="msg" role="status"></p><div id="lvl" hidden><i></i></div></div>
-<div id="scene"><div class="in" id="stage"><div><div id="now">–</div><div id="sub"></div></div><div id="next"></div></div>
+<div id="scene"><div class="in" id="stage"><div><div id="now">–</div><div id="sub"></div><button id="aten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v11H3zM12 15v6M7 21h10"/></svg>Modo atril</button></div><div id="next"></div></div>
 <svg id="neck" role="img"></svg></div>
 <div id="rib" aria-hidden="true"><div id="trk"></div></div>
 <div class="in" id="tabs" role="tablist" aria-label="Secciones"></div>
@@ -133,6 +151,10 @@ label.f{display:flex;align-items:center;gap:10px;color:var(--mute)}
 <label class="tb btn"><b id="spv">100 %</b>Velocidad<select id="speed" aria-label="Velocidad"><option value="1">100 %</option><option value=".9">90 %</option><option value=".8">80 %</option><option value=".7">70 %</option><option value=".6">60 %</option><option value=".5">50 %</option></select></label>
 <button id="loop" class="tb" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg><span>Repetir</span></button>
 <button id="metro" class="tb" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l4 18H4zM12 15l6-10M6 15h12"/></svg>Metrónomo</button></div></div>
+<dialog id="atril" aria-label="Modo atril">
+<div id="ata"><div id="atc"><b id="att"></b><button id="atsal">Salir</button></div><div id="atn"></div><div id="atd"></div><div id="atp" aria-hidden="true"></div></div>
+<div id="atl"><div><div id="atq"></div><div id="atx"></div></div><div id="atm"></div></div>
+<div id="atb"><button id="atplay" class="pri" autofocus></button><button id="atback" aria-label="Atrás 5 segundos">−5 s</button><label class="btn"><span id="atv"></span><select id="atsp" aria-label="Velocidad"></select></label><button id="atloop"></button></div></dialog>
 <script id="engine">
 // Motor de acordes: audio -> notas (NNLS con armónicos) -> cromas -> acordes (Viterbi). Sin DOM.
 const Engine=(()=>{
@@ -331,7 +353,7 @@ function put(c,nx){shown=c;const o=$('now');o.innerHTML=c?rich(c):'–';o.style.
   $$('#uso button').forEach(b=>b.setAttribute('aria-current',!!c&&!c.n&&b.dataset.c===c.r+c.s))}
 function show(i){cur=i;const s=segs[i],nx=!live&&s&&segs.slice(i+1).find(x=>!x.c.n);put(s?s.c:null,nx?nx.c:null);
   $$('#song button').forEach(b=>b.setAttribute('aria-current',+b.dataset.i===i));
-  $$('#trk [data-i]').forEach(b=>b.classList.toggle('on',+b.dataset.i===i))}
+  $$('#trk [data-i]').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));atPon()}
 
 /* Cinta de acordes: el tiempo pasa por debajo de la línea */
 const PPS=()=>innerWidth<640?58:80;
@@ -339,7 +361,7 @@ function ribbon(){const p=PPS(),m=P.met;$('trk').innerHTML=segs.map((x,i)=>x.c.n
 const at=t=>{const i=segs.findIndex(s=>t<s.b);return i<0?segs.length-1:i};
 function place(){const x=$('rib').clientWidth*(live?.72:innerWidth<640?.22:.3);$('rib').style.setProperty('--x',x+'px');$('trk').style.transform=`translateX(${x-tt*PPS()}px)`;
   if(song){$('seek').value=tt;$('t0').textContent=mmss(tt);wave()}
-  const i=at(tt);if(i!==cur)show(i)}
+  const i=at(tt);if(i!==cur)show(i);else atMueve()}
 function go(t){if(P.rec)return;tt=Math.max(0,Math.min(t,song?P.n/SR-.02:segs.length?segs[segs.length-1].b-.02:0));if(song)P.seek(tt);place()}
 
 /* Formas de onda */
@@ -359,7 +381,7 @@ const meter=v=>{$('lvl').hidden=v===null;$('info').className='in'+(v===null?'':'
 
 /* Transporte */
 const ICO={play:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.500v17l14-8.500z" fill="currentColor"/></svg>',pause:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h5v16H5zM14 4h5v16h-5z" fill="currentColor"/></svg>'};
-const icon=()=>{$('play').innerHTML=P.on?ICO.pause:ICO.play;$('play').setAttribute('aria-label',P.on?'Pausar':'Reproducir')};icon();
+const icon=()=>{$('play').innerHTML=P.on?ICO.pause:ICO.play;$('play').setAttribute('aria-label',P.on?'Pausar':'Reproducir');if($('atril').open)atBotones()};icon();
 let raf=0;const frame=()=>{raf=0;if(P.on&&!drag){tt=P.time();place()}leds();if(P.on||P.met.on)raf=requestAnimationFrame(frame)},kick=()=>{if(!raf)raf=requestAnimationFrame(frame)};
 function setLoop(v){loop=v;P.loop=v;$('loop').lastChild.textContent=!v?'Repetir':v.b?'Quitar':'Fin aquí';$('loop').setAttribute('aria-pressed',!!v);ribbon()}
 const toggle=()=>{if(!song)return;if(P.rec)return finGraba();if(P.on)P.pause();else{P.play();kick()}icon()};
@@ -373,6 +395,28 @@ addEventListener('keydown',e=>{if(!song||/INPUT|SELECT|BUTTON/.test(e.target.tag
 r.onpointerdown=e=>{if(live||!segs.length)return;drag=true;moved=false;x0=e.clientX;t0=tt;was=P.on;hit=e.target.closest('[data-i]');r.setPointerCapture(e.pointerId)};
 r.onpointermove=e=>{if(!drag)return;const d=e.clientX-x0;if(!moved&&Math.abs(d)<6)return;if(!moved&&was)P.pause();moved=true;go(t0-d/PPS())};
 r.onpointerup=r.onpointercancel=e=>{if(!drag)return;drag=false;if(!moved){if(e.type==='pointerup'&&hit&&segs[hit.dataset.i])go(segs[hit.dataset.i].a+.01)}else if(was){P.play();kick()}}}
+
+/* Modo atril: el acorde a lo grande, los tiempos que le quedan y el siguiente */
+let atn=null;const atril=$('atril');
+// los tiempos del acorde; si son muchos, de compás en compás y contando desde el final, para que la última barra acabe justo en el cambio
+function tramo(s,fin){if(!beat)return null;const b=beat.beats,e=60/beat.bpm/3,l=b.filter(t=>t>s.a-e&&t<fin-e);if(!l.length)return null;const k=P.met.bar;let i=0;while(i<l.length-1&&tt>=l[i+1])i++;
+  const quedan=l.length-i;if(l.length>8){const r=l.length%k,g=i<r?0:r+Math.floor((i-r)/k)*k,h=i<r?r:g+k;return{l:l.slice(g,h),fin:l[h]||fin,quedan}}return{l,fin,quedan}}
+function atAjusta(){for(const i of['atn','atx']){const o=$(i);o.style.fontSize='';const c=o.firstElementChild;if(!c)continue;const w=o.clientWidth/c.offsetWidth;if(w<1)o.style.fontSize=parseFloat(getComputedStyle(o).fontSize)*w*.98+'px'}}
+function atPon(){if(!atril.open)return;const s=segs[cur],i=s?segs.findIndex((x,j)=>j>cur&&!x.c.n):-1,c=s&&!s.c.n?s.c:null;atn=i<0?null:segs[i];
+  $('atn').innerHTML=`<span>${c?rich(c):'–'}</span>`;$('atd').innerHTML=c?mini(c).replace('0 0 88 90','0 0 88 89'):'';$('atx').innerHTML=atn?`<span style="display:inline-block">${rich(atn.c)}</span>`:'';$('atm').innerHTML=atn?mini(atn.c):'';$('att').textContent=title+(capo()?' · cejilla en el traste '+capo():'');
+  atAjusta();atMueve()}
+function atMueve(){if(!atril.open)return;const s=segs[cur];if(!s)return;const fin=atn?atn.a:s.b,r=tramo(s,fin),p=$('atp'),n=r?r.l.length:1;if(p.children.length!==n)p.innerHTML='<i></i>'.repeat(n);
+  [...p.children].forEach((x,j)=>{const a=r?(j?r.l[j]:Math.min(r.l[0],s.a)):s.a,b=r&&r.l[j+1]||(r?r.fin:fin);x.style.setProperty('--v',Math.max(0,Math.min(1,(tt-a)/(b-a))).toFixed(3))});
+  const q=r?r.quedan:Math.max(1,Math.ceil(fin-tt)),t=atn?`Luego, en ${q} ${r?q>1?'tiempos':'tiempo':'s'}`:'Último acorde';if($('atq').textContent!==t)$('atq').textContent=t}
+function atBotones(){$('atplay').innerHTML=$('play').innerHTML;$('atplay').setAttribute('aria-label',$('play').getAttribute('aria-label'));$('atv').textContent=$('spv').textContent;$('atsp').value=$('speed').value;$('atloop').textContent=$('loop').lastChild.textContent;$('atloop').setAttribute('aria-pressed',$('loop').getAttribute('aria-pressed'))}
+// en el navegador y en Windows hay que pedir que no se apague la pantalla; en Android ya lo hace la app
+let luz=null;const despierta=async()=>{try{if(atril.open&&!luz&&document.visibilityState==='visible'){luz=await navigator.wakeLock.request('screen');luz.onrelease=()=>luz=null;if(!atril.open)luz.release()}}catch{}};
+addEventListener('visibilitychange',despierta);
+$('aten').onclick=()=>{if(!song)return;atril.showModal();atBotones();atPon();despierta()};
+$('atsal').onclick=()=>atril.close();atril.onclose=()=>{if(luz)luz.release();neck(shown)};
+window.atras=()=>{if(!atril.open)return false;atril.close();return true}; // botón Atrás de Android
+$('atsp').innerHTML=$('speed').innerHTML;$('atplay').onclick=toggle;$('atback').onclick=()=>go(tt-5);$('atloop').onclick=()=>{$('loop').click();atBotones()};$('atsp').onchange=()=>{$('speed').value=$('atsp').value;$('speed').onchange();atBotones()};
+addEventListener('resize',atAjusta);
 
 /* Metrónomo */
 const following=()=>P.met.follow&&!!P.met.beats;
@@ -522,7 +566,7 @@ function mono(f,n){const x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=f(i);con
 async function run(l,r,ttl,done){const id=++job,n=l.length,I=a=>{const o=new Int16Array(n);for(let i=0;i<n;i++)o[i]=Math.max(-1,Math.min(1,a[i]))*32767;return o},step=(a,b,t)=>async p=>{if(id!==job)throw'cancel';msg(t+' '+Math.round((a+p*b)*100)+' %');meter((a+p*b)*100);await rest()};let R,B,pl,pr;
   try{const x=mono(i=>(l[i]+r[i])/2,n);await step(0,1,'Sacando los acordes…')(0);R=await E.analyze(x,SR/4,step(0,.7,'Sacando los acordes…'));B=await E.beats(x,SR/4,step(.7,.3,'Buscando el pulso…'));pl=I(l);pr=l===r?pl:I(r)}finally{if(id===job)meter(null)}
   if(id!==job)return;const h=huella(pl);if((await lista()).some(c=>c.id===h)&&id===job&&await abre(h))return;if(id===job)pon(h,pl,pr,R,B,ttl,done)}
-function pon(h,pl,pr,R,B,ttl,done){const n=pl.length;ficha=h;data=R;title=ttl;song=true;P.load(pl,pr);tt=0;setLoop(null);beat=B;redo();setBeat(B);ribbon();resetMix();$('bar').hidden=false;$('seek').max=n/SR;$('t1').textContent=mmss(n/SR);wavePk=peaks(j=>pl[j],n);wave(true);icon();
+function pon(h,pl,pr,R,B,ttl,done){const n=pl.length;ficha=h;data=R;title=ttl;song=true;P.load(pl,pr);tt=0;setLoop(null);beat=B;redo();setBeat(B);ribbon();resetMix();$('bar').hidden=$('aten').hidden=false;$('seek').max=n/SR;$('t1').textContent=mmss(n/SR);wavePk=peaks(j=>pl[j],n);wave(true);icon();
   const k=segs.findIndex(s=>!s.c.n);if(k>0&&segs[k].a>.5)go(segs[k].a+.01);msg(k<0?'No he encontrado acordes en este audio.':done)}
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;stop();if(P.on)toggle();const id=++job;msg('Abriendo la canción…');
   try{const u=URL.createObjectURL(f),d=await new Promise(r=>{const a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>r(a.duration);a.onerror=()=>r(0);setTimeout(r,4000,0);a.src=u});URL.revokeObjectURL(u);if(d>900){msg('Ese audio dura más de 15 minutos. Prueba con una sola canción.');return}
@@ -538,7 +582,7 @@ async function listen(){const id=++job;meter(null);if(P.on)toggle();msg('Pidiend
   if(id!==job||live){st.getTracks().forEach(t=>t.stop());return}
   const ctx=new AudioContext();await ctx.resume();const A=new E.Analyzer(ctx.sampleRate),an=ctx.createAnalyser();an.fftSize=Math.min(32768,A.n);
   ctx.createMediaStreamSource(st).connect(an);const buf=new Float32Array(A.n),part=an.fftSize<A.n?new Float32Array(an.fftSize):buf;
-  ficha=null;data={fr:[],times:[]};segs=[];key=null;title='Escuchando ahora';song=false;P.load(null);wavePk=null;tt=0;setLoop(null);setBeat(null);resetMix();$('bar').hidden=true;
+  ficha=null;data={fr:[],times:[]};segs=[];key=null;title='Escuchando ahora';song=false;P.load(null);wavePk=null;tt=0;setLoop(null);setBeat(null);resetMix();$('bar').hidden=$('aten').hidden=true;
   const t0=ctx.currentTime;let last=0;live={st,ctx,dec:new E.Decoder($('detail').value==='simple')};render(true);show(-1);
   $('mic').textContent='Parar';$('mic').setAttribute('aria-pressed',true);meter(0);msg('Escuchando. Pon la canción cerca del micro.');
   st.getTracks()[0].onended=stop;

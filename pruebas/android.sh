@@ -47,6 +47,16 @@ espera 'text="Borrar'
 pulsa 'Canción de ejemplo[^"]*'
 espera 'text="Mezclador"'
 echo "OK: la canción separada sigue ahí al volver a abrir la app"
+sleep 2; sube
+pulsa Acordes
+espera 'text="Modo atril"'
+pulsa 'Modo atril'
+espera 'text="Salir"'; espera 'Luego, en '
+adb exec-out screencap -p > atril.png
+adb shell input keyevent BACK
+espera 'text="Modo atril"'
+echo "OK: modo atril, y Atrás vuelve a la app"
+pulsa Pistas
 sleep 2; baja
 espera 'text="Grabar pista"'
 pulsa 'Grabar pista'

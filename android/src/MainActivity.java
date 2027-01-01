@@ -100,6 +100,9 @@ public class MainActivity extends Activity {
     }, 8000);
   }
 
+  /** Atrás cierra el modo atril si está abierto; si no, sale como siempre. */
+  @Override public void onBackPressed() { web.evaluateJavascript("!!window.atras&&atras()", r -> { if (!"true".equals(r)) super.onBackPressed(); }); }
+
   static void concede(PermissionRequest r) { r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); }
 
   @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
