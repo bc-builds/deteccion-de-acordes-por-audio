@@ -8,6 +8,7 @@ BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | grep -E '/[0-9.]+/$' | sort -V | tai
 JAR=$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
 rm -rf salida && mkdir -p salida/assets salida/clases
 cp -r ../index.html ../pistas salida/assets/
+sed -i "s/\(mozart-version\" content=\"\)0/\1$N/" salida/assets/index.html && grep -q "mozart-version\" content=\"$N\"" salida/assets/index.html
 "${BT}aapt2" compile --dir res -o salida/res.zip
 "${BT}aapt2" link -o salida/app.apk -I "$JAR" --manifest AndroidManifest.xml -A salida/assets \
   --min-sdk-version 24 --target-sdk-version 34 --version-code "$N" --version-name "1.0.$N" salida/res.zip

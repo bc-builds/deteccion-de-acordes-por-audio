@@ -31,6 +31,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Muestra index.html y lo mantiene al día con la última versión publicada en GitHub. */
 public class MainActivity extends Activity {
@@ -157,11 +159,14 @@ public class MainActivity extends Activity {
 
   /** Si se instala un APK nuevo, manda la página que trae dentro. */
   void olvidaDescargaVieja() {
-    try {
-      int v = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
-      SharedPreferences p = getSharedPreferences("app", 0);
-      if (p.getInt("version", 0) != v) { descargada().delete(); p.edit().putInt("version", v).apply(); }
-    } catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }
+    int v = version();
+    SharedPreferences p = getSharedPreferences("app", 0);
+    if (p.getInt("version", 0) != v) { descargada().delete(); p.edit().putInt("version", v).apply(); }
+  }
+
+  int version() {
+    try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
+    catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }
   }
 
   /** Baja la última página en segundo plano; se verá la próxima vez que se abra la app. */
@@ -178,6 +183,8 @@ public class MainActivity extends Activity {
       }
       String s = o.toString("UTF-8");
       if (!s.contains("<script id=\"engine\">") || !s.trim().endsWith("</html>")) return; // incompleta
+      Matcher m = Pattern.compile("name=\"mozart-version\" content=\"(\\d{1,8})\"").matcher(s);
+      if (!m.find() || Integer.parseInt(m.group(1)) <= version()) return; // no es más nueva que la del APK
       File t = new File(getFilesDir(), "index.tmp");
       try (FileOutputStream f = new FileOutputStream(t)) { o.writeTo(f); }
       t.renameTo(descargada());
