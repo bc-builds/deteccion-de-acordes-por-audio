@@ -48,6 +48,36 @@ jobs:
             escritorio/dist/Mozart-Windows.exe.blockmap
             escritorio/dist/latest.yml
           if-no-files-found: error
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: escritorio
+      - run: npm version 1.0.${{ github.run_number }} --no-git-tag-version && npm run mac
+        working-directory: escritorio
+      - run: bash pruebas/mac.sh escritorio/dist/Mozart-Mac.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captura-mac, path: mac.png, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: instalador-mac, path: escritorio/dist/Mozart-Mac.dmg, if-no-files-found: error }
+  mac-intel:
+    needs: mac
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+        working-directory: escritorio
+      - uses: actions/download-artifact@v4
+        with: { name: instalador-mac }
+      - run: bash pruebas/mac.sh Mozart-Mac.dmg
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -98,5 +128,15 @@ jobs:
           [ "$F" = 9a94285ffb0f6ef75714d3962087561e39e85d4b5b3c31ffa487cb77ccee0d5f ] || { echo '::error::Falta el secreto CLAVE_ANDROID o no es el bueno. Ponlo y pulsa Re-run all jobs.'; exit 1; }
       - run: sed -i "s/\(mozart-version\" content=\"\)0/\1$N/" index.html && grep -q "mozart-version\" content=\"$N\"" index.html
         env: { N: '${{ github.run_number }}' }
-      - run: gh release create "v1.0.$N" listo/* index.html --target "$GITHUB_SHA" --title "Mozart 1.0.$N" --notes "**Windows:** descarga el .exe y ábrelo. **Android:** descarga el .apk y ábrelo."
+      - run: gh release create "v1.0.$N" listo/* index.html --target "$GITHUB_SHA" --title "Mozart 1.0.$N" --notes "**Windows:** descarga el .exe y ábrelo. **Mac:** descarga el .dmg, ábrelo y arrastra Mozart a Aplicaciones; la primera vez hay que permitirla en Ajustes del Sistema, Privacidad y seguridad. **Android:** descarga el .apk y ábrelo."
+        env: { GH_TOKEN: '${{ github.token }}', N: '${{ github.run_number }}' }
+  # Aparte: GitHub a veces no tiene Macs libres, y eso no debe frenar a los demás
+  publicar-mac:
+    needs: [publicar, mac, mac-intel]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: instalador-mac }
+      - run: gh release upload "v1.0.$N" Mozart-Mac.dmg --repo "$GITHUB_REPOSITORY"
         env: { GH_TOKEN: '${{ github.token }}', N: '${{ github.run_number }}' }

@@ -23,10 +23,14 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
   // Separa el ejemplo, que ya trae batería y bajo
   await p.click('#t-ajustes'); await p.click('#demo');
   await p.waitForFunction(() => !document.getElementById('bar').hidden, null, { timeout: 60000 });
+  if (process.argv[3] === 'actualizada') {
+    await p.click('#t-pistas'); await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 30000 });
+    console.log('OK: tras actualizarse, la canción separada sigue ahí'); app.kill(); process.exit(0);
+  }
   await p.click('#t-pistas'); const t = Date.now(); await p.click('#split');
   await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 120000 });
   console.log('OK: separa las pistas en', (Date.now() - t) / 1000, 's, varios hilos:', await p.evaluate(() => crossOriginIsolated));
-  await p.screenshot({ path: 'windows.png' });
+  await p.screenshot({ path: process.platform === 'darwin' ? 'mac.png' : 'windows.png' });
   await p.waitForFunction(() => /guardada/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
   await p.click('#wav');
   await p.waitForFunction(() => /Guardadas/.test(document.getElementById('wavm').textContent), null, { timeout: 30000 });

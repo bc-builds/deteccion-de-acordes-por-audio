@@ -8,13 +8,15 @@
   "scripts": {
     "prepara": "node -e \"const f=require('fs');f.copyFileSync('../index.html','index.html');f.cpSync('../pistas','pistas',{recursive:true})\"",
     "start": "npm run prepara && electron .",
-    "instalador": "npm run prepara && electron-builder --win nsis --x64 --publish never"
+    "instalador": "npm run prepara && electron-builder --win nsis --x64 --publish never",
+    "mac": "npm run prepara && electron-builder --mac dmg --universal --publish never"
   },
   "build": {
     "appId": "io.github.bcbuilds.acordes",
     "productName": "Mozart",
     "files": [
       "main.js",
+      "mac.js",
       "index.html",
       "pistas/**"
     ],
@@ -26,6 +28,43 @@
       "perMachine": false,
       "artifactName": "Mozart-Windows.${ext}",
       "createDesktopShortcut": "always"
+    },
+    "mac": {
+      "category": "public.app-category.music",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "CFBundleDevelopmentRegion": "es",
+        "NSMicrophoneUsageDescription": "Mozart escucha la canción por el micro para sacar los acordes y para grabar tus pistas.",
+        "NSDownloadsFolderUsageDescription": "Mozart guarda las pistas en la carpeta Mozart de Descargas."
+      }
+    },
+    "dmg": {
+      "artifactName": "Mozart-Mac.${ext}",
+      "title": "Mozart",
+      "window": {
+        "width": 560,
+        "height": 400
+      },
+      "contents": [
+        {
+          "x": 150,
+          "y": 140,
+          "type": "file"
+        },
+        {
+          "x": 410,
+          "y": 140,
+          "type": "link",
+          "path": "/Applications"
+        },
+        {
+          "x": 280,
+          "y": 290,
+          "type": "file",
+          "path": "build/Si no se abre, lee esto.txt"
+        }
+      ]
     },
     "publish": {
       "provider": "github",
