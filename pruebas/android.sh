@@ -50,6 +50,8 @@ espera 'text="Mezclador"'
 echo "OK: la canción separada sigue ahí al volver a abrir la app"
 sleep 2; sube
 pulsa Acordes
+# la lista de botones que da Android a veces se queda vieja al cambiar de pestaña: mover la pantalla la refresca
+for _ in 1 2 3 4 5; do sleep 2; if mira && grep -aq 'text="Modo atril"' ui.xml; then break; fi; echo "  muevo la pantalla"; adb shell input swipe 500 1500 500 1200 300; sleep 1; adb shell input swipe 500 1200 500 1700 300; done
 espera 'text="Modo atril"'
 pulsa 'Modo atril'
 espera 'text="Salir"'; espera 'Luego, en '
