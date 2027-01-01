@@ -1,6 +1,6 @@
 # Mozart
 
-Estudio de práctica para guitarra: saca los acordes de una canción (desde un archivo o por el micrófono), separa voz, batería, bajo, guitarra, piano, vientos y los demás instrumentos (solo los que suenan), mezcla hasta 16 pistas con las que te grabes encima, las guarda (también en WAV) y lleva un metrónomo que sigue el pulso. Todo se hace en el propio aparato, sin enviar el audio a ningún sitio.
+Estudio de práctica para guitarra: saca los acordes de una canción (desde un archivo o por el micrófono), separa voz, batería, bajo, guitarra, piano, vientos y los demás instrumentos (solo los que suenan), mezcla hasta 16 pistas con las que te grabes encima, las guarda (también en WAV) pone la letra con los acordes encima y lleva un metrónomo que sigue el pulso. Todo se hace en el propio aparato, sin enviar el audio a ningún sitio.
 
 ## Descargar
 
@@ -15,6 +15,8 @@ Todas se actualizan solas: cada cambio en `main` se construye, se prueba y se pu
 - `index.html`: la app (detector de acordes, pulso, reproductor e interfaz).
 - `pistas/`: el separador, que corre en un worker (`calidad.js`): Demucs saca las pistas, YAMNet dice qué instrumentos suenan de verdad y, si hay vientos, una red de Ultimate Vocal Remover los aparta. Los `.onnx` los generan los programas de `modelo/`.
 - `escritorio/` y `android/`: los envoltorios para cada sistema.
+
+Lo que se cuenta al usuario tras cada actualización está en `NOVEDADES`, dentro de `index.html`: con cada cambio que se note, se añade una línea arriba.
 
 Para verla en el navegador: `node pruebas/servidor.js`.
 
