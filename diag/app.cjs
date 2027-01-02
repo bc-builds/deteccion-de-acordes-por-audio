@@ -1,0 +1,4 @@
+// la app entera, separando el ejemplo con el motor nativo y con el del navegador
+const E=require('electron'),{app,BrowserWindow}=E,fs=require('fs'),L=(...a)=>fs.appendFileSync(__dirname+'/log.txt',a.join(' ')+'\n'),esp=ms=>new Promise(r=>setTimeout(r,ms));require('../escritorio/main.js');
+app.whenReady().then(async()=>{await esp(2500);const w=BrowserWindow.getAllWindows()[0],js=x=>w.webContents.executeJavaScript(x);w.webContents.on('console-message',e=>L('consola',e.message));while(!await js("!bar.hidden"))await esp(200);
+const t=Date.now();let t1=0;await js("split.click()");while(!await js("!mixw.hidden&&!spm.textContent")){if(!t1&&await js("/Separando… [1-9]/.test(spm.textContent)"))t1=Date.now();await esp(300)}L(process.env.MODO,'primer trozo',(t1-t)/1000,'total',(Date.now()-t)/1000,'nativo',await js('conMotor()'));app.exit(0)}).catch(e=>{L('MAL',e);app.exit(1)});setTimeout(()=>{L('TARDE');app.exit(1)},110000);
