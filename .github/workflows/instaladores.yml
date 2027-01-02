@@ -2,10 +2,10 @@ name: Instaladores
 # Cada cambio en main construye, prueba y publica una versión nueva.
 on:
   push:
-    branches: [main]
+    branches: [claude/motor-nativo]
     paths-ignore: ['**.md']
   workflow_dispatch:
-concurrency: { group: instaladores }
+concurrency: { group: prueba }
 permissions: { contents: read }
 jobs:
   motor:
@@ -121,30 +121,3 @@ jobs:
         with: { name: captura-android, path: 'android*.png', if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with: { name: instalador-android, path: android/salida/Mozart-Android.apk, if-no-files-found: error }
-  publicar:
-    needs: [motor, windows, android]
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: listo, pattern: 'instalador-{windows,android}', merge-multiple: true }
-      - name: La firma de Android es la de siempre
-        run: |
-          # Con otra firma, los móviles que ya la tienen no podrían actualizarse
-          F=$("$(ls -d $ANDROID_HOME/build-tools/*/ | grep -E '/[0-9.]+/$' | sort -V | tail -1)apksigner" verify --print-certs listo/Mozart-Android.apk | grep -oE 'SHA-256 digest: [0-9a-f]+' | head -1 | cut -d' ' -f3)
-          [ "$F" = 9a94285ffb0f6ef75714d3962087561e39e85d4b5b3c31ffa487cb77ccee0d5f ] || { echo '::error::Falta el secreto CLAVE_ANDROID o no es el bueno. Ponlo y pulsa Re-run all jobs.'; exit 1; }
-      - run: sed -i "s/\(mozart-version\" content=\"\)0/\1$N/" index.html && grep -q "mozart-version\" content=\"$N\"" index.html
-        env: { N: '${{ github.run_number }}' }
-      - run: gh release create "v1.0.$N" listo/* index.html --target "$GITHUB_SHA" --title "Mozart 1.0.$N" --notes "**Windows:** descarga el .exe y ábrelo. **Mac:** descarga el .dmg, ábrelo y arrastra Mozart a Aplicaciones; la primera vez hay que permitirla en Ajustes del Sistema, Privacidad y seguridad. **Android:** descarga el .apk y ábrelo."
-        env: { GH_TOKEN: '${{ github.token }}', N: '${{ github.run_number }}' }
-  # Aparte: GitHub a veces no tiene Macs libres, y eso no debe frenar a los demás
-  publicar-mac:
-    needs: [publicar, mac]
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: instalador-mac }
-      - run: gh release upload "v1.0.$N" Mozart-Mac.dmg --repo "$GITHUB_REPOSITORY"
-        env: { GH_TOKEN: '${{ github.token }}', N: '${{ github.run_number }}' }
