@@ -2,22 +2,33 @@ name: Instaladores
 on: { push: { branches: [claude/motor-nativo] } }
 permissions: { contents: read }
 jobs:
-  diag:
-    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-15-intel] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci && npm run prepara
+      - run: npm ci
         working-directory: escritorio
-      - if: runner.os == 'Windows'
-        continue-on-error: true
-        run: cd escritorio && npx electron ../diag/carga.cjs; cat ../diag/log.txt; rm ../diag/log.txt
-      - continue-on-error: true
+      - name: Lo que el motor nativo necesita de Visual C++, por si el ordenador no lo tiene
         run: |
-          cd escritorio; MODO=nativo npx electron ../diag/app.cjs
-          cp preload.js ../p.js; sed -i.bak "s/motor: f => { fin = f; }, //" preload.js; MODO=navegador npx electron ../diag/app.cjs
-          cp ../p.js preload.js; MODO=nativo npx electron ../diag/app.cjs; cat ../diag/log.txt
+          D=$(ls -d "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | tail -1)
+          cp "$D"/{msvcp140,msvcp140_1,vcruntime140,vcruntime140_1}.dll node_modules/onnxruntime-node/bin/napi-v3/win32/x64/
+        working-directory: escritorio
+      - run: npm version 1.0.${{ github.run_number }} --no-git-tag-version && npm run instalador
+        working-directory: escritorio
+      - name: Instala y prueba
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          # Encima de la versión publicada, como le pasará a quien ya la tenga
+          gh release download --pattern '*-Windows.exe' --dir previa
+          Get-ChildItem previa\*.exe | ForEach-Object { Start-Process -Wait $_.FullName /S }
+          Start-Process -Wait escritorio\dist\Mozart-Windows.exe /S
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter mozart.exe | Select-Object -First 1
+          if (-not $exe) { throw 'No se ha instalado' }
+          node pruebas/windows.js $exe.FullName
+          node pruebas/windows.js $exe.FullName
+          Get-ChildItem "$($exe.DirectoryName)\resources\app.asar.unpacked" -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 250

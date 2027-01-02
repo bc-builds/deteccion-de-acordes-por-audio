@@ -12,6 +12,7 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
     if (paginas.some(x => x.url === 'app://mozart/')) p = (await chromium.connectOverCDP(`http://127.0.0.1:${PUERTO}`)).contexts()[0].pages()[0];
   }
   if (!p) throw new Error('La ventana no se abre');
+  p.on('console', m => { if (m.type() === 'error') console.log('Página:', m.text()); });
   // Playwright desvía las descargas a su carpeta; aquí interesa ver dónde las deja la app
   await (await p.context().browser().newBrowserCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'default' });
   await p.waitForFunction(() => document.getElementById('key').textContent === 'Tonalidad: Sol mayor', null, { timeout: 60000 });

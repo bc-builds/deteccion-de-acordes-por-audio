@@ -10,8 +10,8 @@ async function carga() {
   let n = 0; const suma = k => { n += k; postMessage({ fase: 'modelo', p: Math.min(1, n / 82e6) }); };
   const base = new URL('.', import.meta.url), nucleos = navigator.hardwareConcurrency || 2;
   // una sola red, que usa todos los núcleos si hay hilos (en Android no), porque gasta bastante memoria
-  const nat = self.nativo; // en Windows y Mac, el motor de escritorio/motor.js: no usa el wasm y elige él los hilos
-  const hilos = nat ? 0 : self.crossOriginIsolated ? Math.min(8, nucleos > 4 ? nucleos - 1 : nucleos) : 1;
+  const nat = self.nativo; // en Windows y Mac, el motor de escritorio/motor.js: no usa el wasm
+  const hilos = nat ? (nucleos > 4 ? Math.max(4, nucleos >> 1) : nucleos) : self.crossOriginIsolated ? Math.min(8, nucleos > 4 ? nucleos - 1 : nucleos) : 1;
   const partes = Array.from({ length: 11 }, (_, i) => 'demucs-' + String(i).padStart(2, '0'));
   const [wasm, oreja, ...m] = await Promise.all(['ort.wasm', 'instrumentos.onnx', ...partes.map(p => p + '.onnx')].map(u => nat && u === 'ort.wasm' ? new Uint8Array(0) : baja(new URL(u, base), suma)));
   const w = new Worker(new URL('red.js', base), { type: 'module' });

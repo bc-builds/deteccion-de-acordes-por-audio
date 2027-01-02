@@ -16,7 +16,7 @@ if (isMainThread) {
     constructor() {
       this.h = new Hilo(__filename, { workerData: 'red' });
       this.h.on('message', data => this.onmessage({ data }));
-      this.h.on('error', e => this.onerror({ preventDefault() {}, message: String(e) }));
+      this.h.on('error', e => { console.error('Motor:', e); this.onerror({ preventDefault() {}, message: String(e) }); });
     }
     postMessage(d, t) { this.h.postMessage(d, t); }
   };
