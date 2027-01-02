@@ -45,8 +45,8 @@ class Separador {
   final int nucleos;
   final Avance avance;
   volatile boolean para;
-  static final String[] PISTAS = {"voz", "bateria", "bajo", "guitarra", "piano"};
-  static final int[] SALE = {3, 0, 1, 4, 5}; // el resto es la mezcla menos estas
+  static final String[] PISTAS = {"voz", "bateria", "bajo", "guitarra", "piano", "resto"};
+  static final int[] SALE = {3, 0, 1, 4, 5}; // el resto es lo que le falta a la suma para ser la mezcla
   static int mejorHilos; // los que han ido más rápido en este aparato
   int n;
   ShortBuffer izq, der;
@@ -123,7 +123,7 @@ class Separador {
     der = m[1];
   }
 
-  /** Primer paso: saca las cinco pistas y escribe en oido.json cuánto suena cada una y a qué se parece. */
+  /** Primer paso: saca las seis pistas y escribe en oido.json cuánto suena cada una y a qué se parece. */
   void separa() throws Exception {
     abreEntrada();
     demucs();
@@ -213,6 +213,7 @@ class Separador {
       }
 
       List<Future<?>> monta = new ArrayList<>();
+      Future<?> limpiando = null;
       Future<?> lista = obra.submit(tarea(() -> prepara(T.get(0))));
       double conPocos = 0;
       for (int i = 0; i < T.size(); i++) {
@@ -235,10 +236,17 @@ class Separador {
         t.x = t.e = null;
         for (Future<?> f : monta) espera(f);
         monta.clear();
-        for (int p = 0; p < PISTAS.length; p++) { final int q = p; monta.add(obra.submit(tarea(() -> monta(t, q, out[q], cola[q])))); }
+        if (i > 0) { // lo anterior ya está montado: se limpia mientras tanto
+          if (limpiando != null) espera(limpiando);
+          final int hasta = t.a;
+          limpiando = obra.submit(tarea(() -> limpia(out, hasta, false)));
+        }
+        for (int p = 0; p < SALE.length; p++) { final int q = p; monta.add(obra.submit(tarea(() -> monta(t, q, out[q], cola[q])))); }
         avance.va(Math.min(1f, t.sig / (float) n));
       }
       for (Future<?> f : monta) espera(f);
+      if (limpiando != null) espera(limpiando);
+      limpia(out, n, true);
     } finally {
       obra.shutdown();
       obra.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS);
@@ -337,6 +345,73 @@ class Separador {
     }
   }
 
+  // ---- Limpieza: en cada frecuencia, la pista que menos suena ahí baja, porque casi siempre es lo que se le ha colado de otra. Igual que en calidad.js ----
+  static final int MH = N / 2;
+  int limO = -MH, limResto;
+  double[][][] limC; // por pista: lo que falta por sumar del cuadro anterior, izquierda y derecha
+
+  void limpia(ShortBuffer[][] out, int fin, boolean ultimo) throws Parado {
+    final int K = out.length;
+    if (limC == null) limC = new double[K][2][MH];
+    double[] seno = new double[N], pot = new double[K];
+    for (int i = 0; i < N; i++) seno[i] = Math.sin(Math.PI * (i + .5) / N);
+    double[][] re = new double[K][N], im = new double[K][N];
+    short[] l = new short[N], r = new short[N];
+    for (int c = 0; c < 2; c++) {
+      short[] x = new short[1 << 16], y = new short[1 << 16];
+      int[] s = new int[1 << 16];
+      for (int a = limResto; a < fin; a += s.length) {
+        int z = Math.min(s.length, fin - a);
+        ShortBuffer m = (c == 0 ? izq : der).duplicate();
+        m.position(a); m.get(x, 0, z);
+        for (int i = 0; i < z; i++) s[i] = x[i];
+        for (int p = 0; p < SALE.length; p++) { ShortBuffer b = out[p][c].duplicate(); b.position(a); b.get(y, 0, z); for (int i = 0; i < z; i++) s[i] -= y[i]; }
+        for (int i = 0; i < z; i++) x[i] = redondea(s[i]);
+        ShortBuffer b = out[K - 1][c].duplicate();
+        b.position(a); b.put(x, 0, z);
+      }
+    }
+    limResto = fin;
+    for (; ultimo ? limO < n : limO + N <= fin; limO += MH) {
+      mira();
+      final int o = limO, k0 = Math.max(0, -o), k1 = Math.min(N, n - o);
+      for (int p = 0; p < K; p++) {
+        java.util.Arrays.fill(l, (short) 0); java.util.Arrays.fill(r, (short) 0);
+        ShortBuffer a = out[p][0].duplicate(), b = out[p][1].duplicate();
+        a.position(o + k0); a.get(l, k0, k1 - k0);
+        b.position(o + k0); b.get(r, k0, k1 - k0);
+        for (int i = 0; i < N; i++) { re[p][i] = l[i] * seno[i]; im[p][i] = r[i] * seno[i]; }
+        fft(re[p], im[p]);
+      }
+      for (int k = 0; k <= MH; k++) {
+        int m = (N - k) % N;
+        double t = 1e-3;
+        for (int p = 0; p < K; p++) { double[] R = re[p], I = im[p]; t += pot[p] = R[k] * R[k] + I[k] * I[k] + R[m] * R[m] + I[m] * I[m]; }
+        for (int p = 0; p < K; p++) {
+          double g = Math.sqrt(Math.sqrt(pot[p] / t)) / N;
+          re[p][k] *= g; im[p][k] *= -g;
+          if (m != k) { re[p][m] *= g; im[p][m] *= -g; }
+        }
+      }
+      for (int p = 0; p < K; p++) {
+        double[] R = re[p], I = im[p], cl = limC[p][0], cr = limC[p][1];
+        fft(R, I);
+        for (int i = 0; i < MH; i++) {
+          l[i] = redondea(cl[i] + R[i] * seno[i]); r[i] = redondea(cr[i] - I[i] * seno[i]);
+          cl[i] = R[MH + i] * seno[MH + i]; cr[i] = -I[MH + i] * seno[MH + i];
+        }
+        int z = Math.min(MH, n - o);
+        if (z > k0) {
+          ShortBuffer a = out[p][0].duplicate(), b = out[p][1].duplicate();
+          a.position(o + k0); a.put(l, k0, z - k0);
+          b.position(o + k0); b.put(r, k0, z - k0);
+        }
+      }
+    }
+  }
+
+  static short redondea(double v) { return (short) Math.round(Math.max(-32767, Math.min(32767, v))); }
+
   /** Pasa un trozo por todas las etapas, soltando cada dato en cuanto nadie más lo necesita. */
   void etapas(OrtSession[] red, Map<String, OnnxTensor> ent, Map<String, OnnxTensor> sale, float p0, float dp) throws Exception {
     Map<String, OnnxTensor> v = new HashMap<>();
@@ -362,18 +437,11 @@ class Separador {
   // ---- Qué suena en cada pista ----
   static final int MEDIO = 22050, VENTANAS = 19, OIDO = 441662;
 
-  /** La mezcla menos las pistas dadas, desde la posición a. */
-  void resta(List<ShortBuffer[]> menos, float[] l, float[] r, int a) {
-    lee(l, r, a);
-    float[] u = new float[l.length], v = new float[l.length];
-    for (ShortBuffer[] m : menos) { lee(m[0], m[1], u, v, a); for (int i = 0; i < l.length; i++) { l[i] -= u[i]; r[i] -= v[i]; } }
-  }
-
   static float alto(float[] v) { float m = 0; for (float x : v) m = Math.max(m, x); return m; }
 
-  /** Lee un tramo de la mezcla (-2), de lo que sobra al quitar las pistas (-1) o de una pista. */
+  /** Lee un tramo de la mezcla (-1) o de una pista. */
   void tramo(List<ShortBuffer[]> todas, int p, float[] l, float[] r, int a) {
-    if (p == -2) lee(l, r, a); else if (p == -1) resta(todas, l, r, a); else lee(todas.get(p)[0], todas.get(p)[1], l, r, a);
+    if (p == -1) lee(l, r, a); else lee(todas.get(p)[0], todas.get(p)[1], l, r, a);
   }
 
   void oye() throws Exception {
@@ -386,7 +454,7 @@ class Separador {
     java.util.concurrent.ExecutorService obra = java.util.concurrent.Executors.newFixedThreadPool(manos);
     try (OrtSession s = abre(env, "instrumentos.onnx", 1)) {
       float ref = 0; // lo más alto de la mezcla
-      for (int p0 = -2; p0 < PISTAS.length; p0++) {
+      for (int p0 = -1; p0 < PISTAS.length; p0++) {
         mira();
         final int p = p0;
         // primero el volumen, de medio en medio segundo; luego se escucha con el volumen igualado
@@ -401,7 +469,7 @@ class Separador {
           }
         });
         final float pico = Math.max(1e-5f, alto(picos));
-        if (p == -2) ref = alto(nivel);
+        if (p == -1) ref = alto(nivel);
         else if (alto(nivel) > ref * .02f) reparte(obra, manos, tramos, (q, l, r) -> {
           tramo(todas, p, l, r, q * VENTANAS * MEDIO);
           for (int i = 0; i < OIDO; i++) l[i] = (l[i] + r[i]) * .35f / pico;
@@ -418,8 +486,8 @@ class Separador {
           }
           oido[q] = cl.toString();
         });
-        if (p > -2) j.append(",");
-        j.append("\"").append(p == -2 ? "mezcla" : p == -1 ? "resto" : PISTAS[p]).append("\":{\"nivel\":[");
+        if (p > -1) j.append(",");
+        j.append("\"").append(p == -1 ? "mezcla" : PISTAS[p]).append("\":{\"nivel\":[");
         for (int i = 0; i < nivel.length; i++) j.append(i > 0 ? "," : "").append(String.format(java.util.Locale.ROOT, "%.6f", nivel[i]));
         j.append("],\"oido\":[");
         for (String c : oido) if (c != null) j.append(c);
@@ -447,12 +515,26 @@ class Separador {
   // ---- Vientos: solo en los tramos donde suenan ----
   static final int VL = 245280, VM = 15360;
 
-  /** Saca los vientos de lo que queda al quitar las pistas dadas. tramos: principio y fin, en muestras. */
-  void vientos(List<String> quita, int[] tramos) throws Exception {
+  /** Suma (o resta) una pista al resto. */
+  void alResto(ShortBuffer[] resto, String pista, int signo) throws Exception {
+    ShortBuffer[] x = mapa(new File(carpeta, pista + ".pcm"), n, false);
+    short[] u = new short[1 << 16], v = new short[1 << 16];
+    for (int c = 0; c < 2; c++) for (int a = 0; a < n; a += u.length) {
+      int k = Math.min(u.length, n - a);
+      resto[c].position(a); resto[c].get(u, 0, k);
+      x[c].position(a); x[c].get(v, 0, k);
+      for (int i = 0; i < k; i++) u[i] = (short) Math.max(-32767, Math.min(32767, u[i] + signo * v[i]));
+      resto[c].position(a); resto[c].put(u, 0, k);
+    }
+  }
+
+  /** Pasa al resto las pistas que no se quedan y, si hay tramos con vientos (principio y fin, en muestras), los saca de ahí. */
+  void vientos(List<String> quedan, int[] tramos) throws Exception {
     abreEntrada();
+    ShortBuffer[] resto = mapa(new File(carpeta, "resto.pcm"), n, true);
+    for (String p : PISTAS) if (!p.equals("resto") && !quedan.contains(p)) alResto(resto, p, 1);
+    if (tramos.length == 0) return;
     OrtEnvironment env = OrtEnvironment.getEnvironment();
-    List<ShortBuffer[]> menos = new ArrayList<>();
-    for (String p : quita) menos.add(mapa(new File(carpeta, p + ".pcm"), n, false));
     ShortBuffer[] out = mapa(new File(carpeta, "vientos.pcm"), n, true);
     long total = 0, hecho = 0;
     for (int i = 0; i < tramos.length; i += 2) total += tramos[i + 1] - tramos[i];
@@ -466,11 +548,11 @@ class Separador {
       short[] sal = new short[VL];
       for (int i = 0; i < tramos.length; i += 2) {
         float pico = .02f;
-        for (int a = tramos[i]; a < tramos[i + 1]; a += VL) { resta(menos, l, r, a); for (int k = 0; k < VL && a + k < tramos[i + 1]; k++) pico = Math.max(pico, Math.max(Math.abs(l[k]), Math.abs(r[k]))); }
+        for (int a = tramos[i]; a < tramos[i + 1]; a += VL) { lee(resto[0], resto[1], l, r, a); for (int k = 0; k < VL && a + k < tramos[i + 1]; k++) pico = Math.max(pico, Math.max(Math.abs(l[k]), Math.abs(r[k]))); }
         pb.put(0, pico * 80);
         for (int a = tramos[i]; a < tramos[i + 1]; a += VL - 2 * VM) {
           mira();
-          resta(menos, l, r, a - VM);
+          lee(resto[0], resto[1], l, r, a - VM);
           xb.clear(); xb.put(l); xb.put(r); xb.clear();
           s.run(ent, Collections.singletonMap("y", ty)).close();
           int c = Math.min(VL - 2 * VM, tramos[i + 1] - a);
@@ -484,5 +566,6 @@ class Separador {
         }
       }
     }
+    alResto(resto, "vientos", -1);
   }
 }

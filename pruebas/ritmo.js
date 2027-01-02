@@ -18,6 +18,9 @@ for(const v of[.5,.7,.9]){P.load(m,m);P.speed=v;P.play();y=saca(20).slice(4096);
 P.speed=1;P.load(m,m);P.loop={a:1,b:2};P.seek(1.9);P.play();saca(12);ok('repite',P.pos/SR>1&&P.pos/SR<2.03,(P.pos/SR).toFixed(2));P.loop=null;
 const a=seno(300,.2),b=seno(500,.2),c=seno(700,.2),d=seno(1100,.2),mz=a.map((v,i)=>v+b[i]+c[i]+d[i]);P.load(mz,mz);P.tr={voz:[a,a],bateria:[b,b],bajo:[c,c]};P.play();P.g.voz=0;P.g.bajo=.5;y=saca(12).slice(4410,4410+44100);
 ok('mezcla de pistas',pot(y,300)<.003&&Math.abs(pot(y,500)-.2)<.005&&Math.abs(pot(y,700)-.1)<.005&&Math.abs(pot(y,1100)-.2)<.005,[300,500,700,1100].map(f=>pot(y,f).toFixed(3)).join(' '));
+{// con el resto como pista: todo puesto es la canción exacta; en un solo, solo esa pista; al quitar una, los restos sueltos bajan
+const e=seno(1100,.1),so=()=>saca(12).slice(4410,4410+44100),v=f=>y=>pot(y,f);P.load(mz,mz);P.tr={voz:[a,a],bateria:[b,b],bajo:[c,c],resto:[e,e]};P.play();const t=so();P.pause();P.seek(0);P.g={voz:1,bateria:0,bajo:0,resto:0};P.play();const s=so();P.pause();P.seek(0);P.g={voz:0};P.play();const q=so();
+ok('restos de la separación',Math.abs(pot(t,1100)-.2)<.003&&Math.abs(pot(t,300)-.2)<.003&&pot(s,1100)<.003&&Math.abs(pot(s,300)-.2)<.003&&pot(q,300)<.003&&Math.abs(pot(q,1100)-.13)<.004,[t,s,q].map(y=>pot(y,300).toFixed(3)+'/'+pot(y,1100).toFixed(3)).join(' '));P.pause()}
 const picos=x=>{const r=[];let u=-9999;x.forEach((v,i)=>{if(Math.abs(v)>.05){if(i-u>3000)r.push(i);u=i}});return r};
 const z=new Int16Array(n);P.load(z,z);P.met.beats=[.5,1,1.5,2,2.5];P.met.on=true;P.play();y=picos(saca(30));ok('clics con la canción',y.length===5&&y.every((v,i)=>Math.abs(v/SR-(i+1)*.5)<.002),y.map(v=>(v/SR).toFixed(3)).join(' '));
 P.load(z,z);P.speed=.5;P.play();y=picos(saca(50));ok('clics a mitad de velocidad',y.slice(0,4).every((v,i)=>Math.abs(v/SR-(i+1))<.002),y.map(v=>(v/SR).toFixed(3)).join(' '));

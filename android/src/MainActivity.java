@@ -175,11 +175,11 @@ public class MainActivity extends Activity {
     }
 
     void vientos(final String quita, String tramos) {
-      String[] t = tramos.split(",");
+      String[] t = tramos.isEmpty() ? new String[0] : tramos.split(",");
       final int[] v = new int[t.length];
       for (int i = 0; i < t.length; i++) v[i] = Integer.parseInt(t[i]);
       haz("listo", () -> {
-        copia("pistas/vientos.onnx", new File(sep.modelos, "vientos.onnx"));
+        if (v.length > 0) copia("pistas/vientos.onnx", new File(sep.modelos, "vientos.onnx"));
         sep.vientos(quita.isEmpty() ? new java.util.ArrayList<String>() : Arrays.asList(quita.split(",")), v);
       });
     }
@@ -223,6 +223,8 @@ public class MainActivity extends Activity {
       ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
       return m.totalMem > 3300000000L;
     }
+    /** Esta versión limpia las pistas y deja el resto en la suya. */
+    @JavascriptInterface public boolean sepLimpio() { return true; }
     /** quita: pistas que se quedan; tramos: principio y fin, en muestras, de donde suenan los vientos. */
     @JavascriptInterface public String sepVientos(String quita, String tramos) { try { pistas.vientos(quita, tramos); return "ok"; } catch (Exception e) { return String.valueOf(e); } }
     @JavascriptInterface public String sepAbre() { try { pistas.abre(); return "ok"; } catch (Exception e) { return String.valueOf(e); } }

@@ -13,7 +13,7 @@ Todas se actualizan solas: cada cambio en `main` se construye, se prueba y se pu
 ## Cómo es por dentro
 
 - `index.html`: la app (detector de acordes, pulso, reproductor e interfaz).
-- `pistas/`: el separador, que corre en un worker (`calidad.js`): Demucs saca las pistas, YAMNet dice qué instrumentos suenan de verdad y, si hay vientos, una red de Ultimate Vocal Remover los aparta. Los `.onnx` los generan los programas de `modelo/`.
+- `pistas/`: el separador, que corre en un worker (`calidad.js`): Demucs saca las pistas, un repaso quita de cada una lo que se le cuela de las otras (`limpia`), YAMNet dice qué instrumentos suenan de verdad y, si hay vientos, una red de Ultimate Vocal Remover los aparta. Los `.onnx` los generan los programas de `modelo/`.
 - `escritorio/motor.js`: en Windows y Mac, el mismo separador en un proceso aparte con onnxruntime nativo. Si falla, la página sigue con el del navegador. En Mac hay que quedarse en la 1.19.2: es la última que vale para macOS 12.
 - `escritorio/` y `android/`: los envoltorios para cada sistema.
 
