@@ -27,6 +27,6 @@ export async function baja(url, suma) {
 }
 export const pide = (w, d, t) => new Promise((ok, mal) => {
   w.onmessage = ({ data }) => data.error ? mal(new Error(data.error)) : ok(data.o);
-  w.onerror = e => { e.preventDefault(); mal(new Error('no-modelo')); };
+  w.onerror = e => { e.preventDefault(); mal(new Error('no-modelo ' + (e.message || ''))); };
   w.postMessage(d, t);
 });
