@@ -22,4 +22,14 @@ const picos=x=>{const r=[];let u=-9999;x.forEach((v,i)=>{if(Math.abs(v)>.05){if(
 const z=new Int16Array(n);P.load(z,z);P.met.beats=[.5,1,1.5,2,2.5];P.met.on=true;P.play();y=picos(saca(30));ok('clics con la canción',y.length===5&&y.every((v,i)=>Math.abs(v/SR-(i+1)*.5)<.002),y.map(v=>(v/SR).toFixed(3)).join(' '));
 P.load(z,z);P.speed=.5;P.play();y=picos(saca(50));ok('clics a mitad de velocidad',y.slice(0,4).every((v,i)=>Math.abs(v/SR-(i+1))<.002),y.map(v=>(v/SR).toFixed(3)).join(' '));
 P.pause();P.load(null);P.met.beats=null;P.met.bpm=90;P.metOn(true);y=picos(saca(40));ok('metrónomo suelto a 90',y.slice(1).every((v,i)=>Math.abs((v-y[i])/SR-60/90)<.002),y.length+' clics');P.metOn(false);saca(15);ok('se duerme al parar',ctx.dormido);
+// Tono
+ctx.dormido=false;P.speed=1;P.met.beats=null;
+for(const[s,v]of[[2,1],[-3,1],[6,1],[-6,1],[5,.7],[-4,.5]]){P.load(m,m);P.speed=v;P.tono=s;P.play();y=saca(20).slice(4096);const f=330*2**(s/12),r=Math.max(...y);
+  ok('tono '+s+(v<1?' a velocidad '+v:''),Math.abs(cruces(y)-f)<2&&pot(y,f)>.36&&r<.44&&Math.abs(P.pos/SR-20*4096*v/SR)<.02,cruces(y).toFixed(1)+' de '+f.toFixed(1)+' Hz, pureza '+pot(y,f).toFixed(2)+', avanza '+(P.pos/SR).toFixed(2)+' s')}
+const salto=x=>{let k=0;for(let i=1;i<x.length;i++)k=Math.max(k,Math.abs(x[i]-x[i-1]));return k},tope=.4*2*Math.PI*330*2**(4/12)/SR*1.25;
+P.speed=1;P.load(m,m);P.play();y=[];for(const s of[0,3,-2,0,4]){P.tono=s;y.push(...saca(5))}P.seek(.7);y.push(...saca(4));P.pause();y.push(...saca(3));ok('sin chasquidos al cambiar, saltar y parar',salto(y)<tope&&y.every(v=>Math.abs(v)<.6)&&y.slice(-4096).every(v=>!v),salto(y).toFixed(4)+' de '+tope.toFixed(4));
+P.load(z,z);P.tono=3;P.met.beats=[.5,1,1.5,2,2.5];P.met.on=true;P.play();y=picos(saca(30));ok('clics en su sitio con otro tono',y.length===5&&y.every((v,i)=>Math.abs(v/SR-(i+1)*.5)<.002));P.met.on=false;P.met.beats=null;
+const golpes=Int16Array.from({length:n},(_,i)=>{const j=i%22050;return i>22000&&j<2000?Math.sin(j*.3)*Math.exp(-j/300)*20000:0});for(const s of[4,-4]){P.load(golpes,golpes);P.tono=s;P.play();const g=picos(saca(40));ok('los golpes caen a tiempo, tono '+s,g.length>=7&&g.every((v,i)=>Math.abs(v/SR-(i+1)*.5)<.02),g.map(v=>(v/SR).toFixed(3)).join(' '))}
+{const q=await P.cambia([m,m],2),w=Array.from(q[0].slice(4096,-4096),v=>v/32768);ok('pista entera a otro tono',q[0]===q[1]&&q[0].length===n&&Math.abs(cruces(w)-370.4)<2);const k=await P.cambia(await P.cambia([golpes,m],3),-3),g=picos(Array.from(k[0],v=>v/32768));ok('ida y vuelta',k[0]!==k[1]&&g.every((v,i)=>Math.abs(v/SR-(i+1)*.5)<.03)&&Math.abs(cruces(Array.from(k[1].slice(4096,-4096)))-330)<2,g.map(v=>(v/SR).toFixed(3)).join(' '))}
+{const t=performance.now();P.load(m,m);P.tono=6;P.play();saca(60);ok('va sobrado',(performance.now()-t)<60*4096/SR*1000*.25,((performance.now()-t)/(60*4096/SR*10)).toFixed(1)+' % del tiempo')}
 process.exit(mal?1:0)})();
