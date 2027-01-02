@@ -743,14 +743,16 @@ function separa(){if(!song||wk)return;paraOido();const id=job,n=P.n,f=b=>{const 
   if(APK&&!APK.sepVientos){$('spm').textContent='Para separar hace falta la última versión de Mozart. Instálala y vuelve a probar.';return}
   const fail=e=>{wk&&wk.terminate();wk=null;ocupa(false);mezclador();finFondo('No he podido separar las pistas.');const t=/no-modelo|loading|import|script/i.test(e||'')||!e?'Aquí no está ese separador. Instala la última versión de Mozart.':'No he podido separar esta canción. Puede que al aparato le falte memoria: cierra otras apps y prueba otra vez.'+(e?' Detalle: '+String(e).slice(0,140):'');$('spm').textContent=t;if(P.tr)msg(t)};
   $('sepa').hidden=false;$('mixw').hidden=$('tuyas').hidden=true;ocupa(true);$('spm').textContent='Preparando el separador…'+SIGUE;fondo('Separando las pistas…',0);
-  if(APK)wk=nativo();else try{wk=new Worker('pistas/calidad.js',{type:'module'})}catch(e){return fail()}let t1=0,p1=0,dec;const mio=wk;
-  wk.onerror=e=>{e.preventDefault();if(wk===mio)fail(e.message)};
+  if(APK)wk=nativo();else try{wk=conMotor()?deApp():new Worker('pistas/calidad.js',{type:'module'})}catch(e){return fail()}let t1=0,p1=0,dec;const mio=wk;
+  // si el motor nativo no va en este ordenador, se repite con el del navegador
+  const otra=e=>{console.error('Motor nativo:',e);sinMotor=true;wk.terminate();wk=null;ocupa(false);separa()};
+  wk.onerror=e=>{e.preventDefault&&e.preventDefault();if(wk===mio)wk.app?otra(e.message):fail(e.message)};
   wk.onmessage=async({data:d})=>{if(id!==job||wk!==mio)return;const w=$('sp').firstChild.style;
     if(d.fase==='modelo')w.width=d.p*12+'%';
     else if(d.fase==='separa'){if(!t1){t1=performance.now();p1=d.p}const q=d.p>p1+.02?(performance.now()-t1)/(d.p-p1)*(1-d.p)/1000:0;w.width=12+d.p*86+'%';$('spm').textContent='Separando… '+Math.round(d.p*100)+' %'+(q>4?', quedan unos '+(q>90?Math.round(q/60)+' minutos':Math.round(q/5)*5+' segundos'):'')+'.'+SIGUE;fondo('Separando las pistas… '+Math.round(d.p*100)+' %',d.p)}
     else if(d.fase==='oido'){dec=decide(d.info,n);$('spm').textContent=dec.tramos.length?'He oído vientos: los saco aparte…':'Montando las pistas…';wk.postMessage({quita:dec.quedan,tramos:dec.tramos})}
     else if(d.fase==='vientos'){w.width=d.p*100+'%';$('spm').textContent='Sacando los vientos… '+Math.round(d.p*100)+' %.'+SIGUE;fondo('Sacando los vientos… '+Math.round(d.p*100)+' %',d.p)}
-    else if(d.fase==='error')fail(d.e);
+    else if(d.fase==='error')wk.app?otra(d.e):fail(d.e);
     else try{for(const k in d.pistas)if(!dec.quedan.includes(k)&&!(k==='vientos'&&suena(d.pistas.vientos,P.mix)))delete d.pistas[k];if(dec.tramos.length&&!d.pistas.vientos)dec=decide(null,n,dec);
       wk.terminate();wk=null;ocupa(false);fondo('Repasando los acordes y guardando…',1);$('spm').textContent='';mute={};solo={};conPistas(d.pistas,{resto:dec.resto});msg('Pistas separadas. Ajusta el volumen de cada una en Pistas.');
       // sin voz ni batería los acordes se oyen mejor
@@ -761,6 +763,10 @@ function separa(){if(!song||wk)return;paraOido();const id=job,n=P.n,f=b=>{const 
 $('split').onclick=$('mejor').onclick=()=>{if(P.rec)para();separa()};
 
 /* Pistas propias: grabar encima o añadir un archivo */
+// En Windows y Mac, el mismo separador corre en un proceso aparte con el motor nativo (escritorio/motor.js)
+let sinMotor=false,motores=0;function conMotor(){return!!(PC_&&PC_.motor)&&!sinMotor}
+function deApp(){const c=new MessageChannel,cual=++motores,w={app:true,postMessage:d=>c.port1.postMessage(d),terminate(){w.fin=true;c.port1.postMessage('para');c.port1.close()}};
+  PC_.motor(x=>{if(x===cual&&!w.fin)w.onerror({message:'se ha cerrado'})});c.port1.onmessage=e=>{if(!w.fin)w.onmessage(e)};window.postMessage({motor:cual},'*',[c.port2]);return w}
 // En Android separa la propia app, con código nativo: más rápido y con mucha menos memoria que en la página
 const pausa=ms=>new Promise(r=>setTimeout(r,ms));
 async function enTrozos(a,f){const b=new Uint8Array(a.buffer,a.byteOffset,a.byteLength),K=3*2**18;for(let i=0;i<b.length;i+=K){const z=Math.min(b.length,i+K);let s='';for(let j=i;j<z;j+=8192)s+=String.fromCharCode(...b.subarray(j,Math.min(z,j+8192)));if(!f(btoa(s)))throw'espacio';await rest()}}
@@ -929,6 +935,7 @@ open_('acordes');mui();resetMix();render(true);show(-1);pinta();demo();
 
 /* Novedades: se enseñan una vez después de cada actualización. Para avisar de algo, se añade arriba con el número siguiente. */
 const NOVEDADES=[
+  [11,'Separa las pistas más rápido','En Windows y Mac tarda más o menos la mitad, con el mismo sonido. En Android también arranca antes.'],
   [10,'Elige tu instrumento','Guitarra, ukelele, piano, bajo, mandolina o banjo: cambian los dibujos de los acordes, el afinador y la tablatura. El botón está debajo del acorde.'],
   [9,'Afinador','En la pestaña Afinador, toca una cuerda y Mozart te dice si hay que apretar o aflojar. También puedes oír cómo tiene que sonar.'],
   [8,'Separar en segundo plano','Mientras se separan las pistas puedes salir de Mozart: sigue sola y te avisa cuando acaba.'],

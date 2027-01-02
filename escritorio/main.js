@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, powerSaveBlocker, protocol, Menu, Notification, dialog, systemPreferences, ipcMain } = require('electron');
+const { app, BrowserWindow, session, powerSaveBlocker, protocol, Menu, Notification, dialog, systemPreferences, ipcMain, utilityProcess } = require('electron');
 const fs = require('fs/promises'), path = require('path');
 const MAC = process.platform === 'darwin';
 
@@ -38,6 +38,16 @@ ipcMain.on('fondo', (_e, p, aviso, cancion) => {
     const n = new Notification({ title: cancion || 'Mozart', body: aviso });
     n.on('click', () => { if (win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.focus(); }); n.show(); win.flashFrame(true);
   }
+});
+// Las pistas se separan en un proceso aparte con el motor nativo. La página habla con él por un canal directo;
+// si se cae, se le dice, y ella sigue con el motor del navegador.
+let motor;
+const paraMotor = () => { if (motor) { const m = motor; motor = null; m.kill(); } };
+ipcMain.on('motor', (e, cual) => {
+  paraMotor();
+  const m = motor = utilityProcess.fork(path.join(__dirname, 'motor.js'), [], { serviceName: 'Mozart separador' });
+  m.on('exit', () => { if (motor === m) { motor = null; if (!win.isDestroyed()) win.webContents.send('motorfin', cual); } });
+  m.postMessage(null, [e.ports[0]]);
 });
 async function alCerrar(e) {
   if (!separando || cierra) return;

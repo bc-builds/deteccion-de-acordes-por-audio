@@ -10,37 +10,41 @@ async function carga() {
   let n = 0; const suma = k => { n += k; postMessage({ fase: 'modelo', p: Math.min(1, n / 82e6) }); };
   const base = new URL('.', import.meta.url), nucleos = navigator.hardwareConcurrency || 2;
   // una sola red, que usa todos los núcleos si hay hilos (en Android no), porque gasta bastante memoria
-  const hilos = self.crossOriginIsolated ? Math.min(8, nucleos > 4 ? nucleos - 1 : nucleos) : 1;
+  const nat = self.nativo; // en Windows y Mac, el motor de escritorio/motor.js: no usa el wasm y elige él los hilos
+  const hilos = nat ? 0 : self.crossOriginIsolated ? Math.min(8, nucleos > 4 ? nucleos - 1 : nucleos) : 1;
   const partes = Array.from({ length: 11 }, (_, i) => 'demucs-' + String(i).padStart(2, '0'));
-  const [wasm, oreja, ...m] = await Promise.all(['ort.wasm', 'instrumentos.onnx', ...partes.map(p => p + '.onnx')].map(u => baja(new URL(u, base), suma)));
+  const [wasm, oreja, ...m] = await Promise.all(['ort.wasm', 'instrumentos.onnx', ...partes.map(p => p + '.onnx')].map(u => nat && u === 'ort.wasm' ? new Uint8Array(0) : baja(new URL(u, base), suma)));
   const w = new Worker(new URL('red.js', base), { type: 'module' });
   await pide(w, { wasm: wasm.buffer, modelos: Object.fromEntries(partes.map((p, i) => [p, m[i]])), hilos }, [wasm, ...m].map(a => a.buffer)); red = w; oido = oreja;
 }
-const re = new Float64Array(N), im = new Float64Array(N);
+// los cuadros van de ocho en ocho: el espectro está guardado por frecuencias y así se aprovecha la caché
+const OCHO = 8, RE = Array.from({ length: OCHO }, () => new Float64Array(N)), IM = Array.from({ length: OCHO }, () => new Float64Array(N));
 const refleja = i => i < 0 ? -i : i >= L ? 2 * (L - 1) - i : i;
 function prepara(l, r, a, med, des) {
   const mix = new Float32Array(2 * L), esp = new Float32Array(4 * F * T), c = Math.min(L, l.length - a); let pico = 0;
   for (let i = 0; i < c; i++) { mix[i] = (l[a + i] - med) / des; mix[L + i] = (r[a + i] - med) / des; pico = Math.max(pico, Math.abs(l[a + i]), Math.abs(r[a + i])); }
   if (pico < .0005) return null; // silencio
-  for (let f = 0; f < T; f++) {
-    const o = f * HOP - HOP * 1.5;
-    for (let i = 0; i < N; i++) { const j = refleja(o + i), w = win[i] / R64; re[i] = mix[j] * w; im[i] = mix[L + j] * w; }
-    fft(re, im);
-    for (let k = 0; k < F; k++) { const m = (N - k) % N, q = k * T + f; // separa los dos canales de una sola FFT
-      esp[q] = (re[k] + re[m]) / 2; esp[F * T + q] = (im[k] - im[m]) / 2; esp[2 * F * T + q] = (im[k] + im[m]) / 2; esp[3 * F * T + q] = (re[m] - re[k]) / 2; }
+  for (let f = 0; f < T; f += OCHO) {
+    for (let g = 0; g < OCHO; g++) {
+      const o = (f + g) * HOP - HOP * 1.5, re = RE[g], im = IM[g];
+      for (let i = 0; i < N; i++) { const j = refleja(o + i), w = win[i] / R64; re[i] = mix[j] * w; im[i] = mix[L + j] * w; }
+      fft(re, im);
+    }
+    for (let g = 0; g < OCHO; g++) { const re = RE[g], im = IM[g];
+      for (let k = 0, q = f + g; k < F; k++, q += T) { const m = (N - k) % N; // separa los dos canales de una sola FFT
+        esp[q] = (re[k] + re[m]) / 2; esp[F * T + q] = (im[k] - im[m]) / 2; esp[2 * F * T + q] = (im[k] + im[m]) / 2; esp[3 * F * T + q] = (re[m] - re[k]) / 2; } }
   }
   return { mix, esp };
 }
 // onda final de una pista: la parte de onda de la red más su espectro devuelto a onda
 function onda({ f: E, t: O }, s, med, des) {
   const l = O.slice(s * 2 * L, (s * 2 + 1) * L), r = O.slice((s * 2 + 1) * L, (s * 2 + 2) * L), b = s * 4 * F * T, B = F * T, g = R64 / (N * 1.5);
-  for (let f = 0; f < T; f++) {
-    re[F] = im[F] = 0;
-    for (let k = 0; k < F; k++) { const q = b + k * T + f, a = E[q], c = E[B + q], u = E[2 * B + q], v = k ? E[3 * B + q] : 0, d = k ? c : 0;
+  for (let f = 0; f < T; f += OCHO) {
+    for (let k = 0; k < F; k++) for (let h = 0, q = b + k * T + f; h < OCHO; h++, q++) { const re = RE[h], im = IM[h], a = E[q], d = k ? E[B + q] : 0, u = E[2 * B + q], v = k ? E[3 * B + q] : 0;
       re[k] = a - v; im[k] = -(d + u); if (k) { re[N - k] = a + v; im[N - k] = -(u - d); } } // conjugada, para invertir con la misma FFT
-    fft(re, im);
-    const o = f * HOP - HOP * 1.5;
-    for (let i = Math.max(0, -o), z = Math.min(N, L - o); i < z; i++) { const w = win[i] * g; l[o + i] += re[i] * w; r[o + i] -= im[i] * w; }
+    for (let h = 0; h < OCHO; h++) { const re = RE[h], im = IM[h], o = (f + h) * HOP - HOP * 1.5;
+      re[F] = im[F] = 0; fft(re, im);
+      for (let i = Math.max(0, -o), z = Math.min(N, L - o); i < z; i++) { const w = win[i] * g; l[o + i] += re[i] * w; r[o + i] -= im[i] * w; } }
   }
   for (let i = 0; i < L; i++) { l[i] = l[i] * des + med; r[i] = r[i] * des + med; }
   return [l, r];
@@ -71,16 +75,23 @@ async function separa(l, r) {
 }
 // ---- qué suena en cada pista: volumen y parecido con cada familia de instrumentos, de medio en medio segundo ----
 const MEDIO = 22050, VENTANAS = 19, OIDO = 441662;
-const fuente = k => k === 'mezcla' ? c => i => [L0, R0][c][i] : k === 'resto' ? c => i => { let s = [L0, R0][c][i]; for (const p in out) s -= out[p][c][i] / 32767; return s; } : c => i => out[k][c][i] / 32767;
+// muestras de la pista k desde la posición a; "resto" es la mezcla menos todas las demás
+function trozo(k, a, n, quita = Object.keys(out)) {
+  return [L0, R0].map((m, c) => { const z = Math.min(a + n, m.length), x = new Float32Array(n);
+    if (k !== 'mezcla' && k !== 'resto') { const p = out[k][c]; for (let i = a; i < z; i++) x[i - a] = p[i] / 32767; return x; }
+    for (let i = Math.max(0, a); i < z; i++) x[i - a] = m[i];
+    if (k === 'resto') for (const q of quita) { const p = out[q][c]; for (let i = Math.max(0, a); i < z; i++) x[i - a] -= p[i] / 32767; }
+    return x; });
+}
 async function oye() {
   await pide(red, { modelos: { oido }, solo: true }, [oido.buffer]);
   const n = L0.length, info = {}; let ref = 0;
   for (const k of ['mezcla', 'resto', ...Object.keys(out)]) {
-    const f = fuente(k), l = f(0), r = f(1), nivel = []; let pico = 1e-5;
-    for (let a = 0; a < n; a += MEDIO) { let e = 0; for (let i = a, z = Math.min(n, a + MEDIO); i < z; i++) { const u = l(i), v = r(i); e += u * u + v * v; pico = Math.max(pico, Math.abs(u), Math.abs(v)); } nivel.push(+Math.sqrt(e / MEDIO / 2).toFixed(6)); }
+    const [l, r] = trozo(k, 0, n), nivel = []; let pico = 1e-5;
+    for (let a = 0; a < n; a += MEDIO) { let e = 0; for (let i = a, z = Math.min(n, a + MEDIO); i < z; i++) { const u = l[i], v = r[i]; e += u * u + v * v; pico = Math.max(pico, Math.abs(u), Math.abs(v)); } nivel.push(+Math.sqrt(e / MEDIO / 2).toFixed(6)); }
     const alto = Math.max(...nivel), y = []; if (k === 'mezcla') ref = alto;
     if (k !== 'mezcla' && alto > ref * .02) for (let a = 0; a < n; a += VENTANAS * MEDIO) {
-      const x = new Float32Array(OIDO); for (let i = 0, z = Math.min(OIDO, n - a); i < z; i++) x[i] = (l(a + i) + r(a + i)) * .35 / pico;
+      const x = new Float32Array(OIDO); for (let i = 0, z = Math.min(OIDO, n - a); i < z; i++) x[i] = (l[a + i] + r[a + i]) * .35 / pico;
       const o = await pide(red, { red: 'oido', e: { x: [x, [OIDO]] } }, [x.buffer]), m = o.length / VENTANAS;
       for (let w = 0; w < VENTANAS && y.length < nivel.length; w++) y.push(Array.from(o.subarray(w * m, w * m + m), v => Math.round(v * 100)));
     }
@@ -92,11 +103,11 @@ async function oye() {
 const VL = 245280, VM = 15360;
 async function vientos(quita, tramos) {
   const m = await baja(new URL('vientos.onnx', import.meta.url), () => {}); await pide(red, { modelos: { vientos: m }, solo: true }, [m.buffer]);
-  const n = L0.length, o = [new Int16Array(n), new Int16Array(n)], total = tramos.reduce((s, [a, b]) => s + b - a, 0), r = (c, i) => { if (i < 0 || i >= n) return 0; let s = [L0, R0][c][i]; for (const p of quita) s -= out[p][c][i] / 32767; return s; }; let hecho = 0;
+  const n = L0.length, o = [new Int16Array(n), new Int16Array(n)], total = tramos.reduce((s, [a, b]) => s + b - a, 0), t = trozo('resto', 0, n, quita); let hecho = 0;
   for (const [a0, b0] of tramos) {
-    let pico = .02; for (let c = 0; c < 2; c++) for (let i = a0; i < b0; i++) pico = Math.max(pico, Math.abs(r(c, i)));
+    let pico = .02; for (const m of t) for (let i = a0; i < b0; i++) pico = Math.max(pico, Math.abs(m[i]));
     for (let a = a0; a < b0; a += VL - 2 * VM) {
-      const x = new Float32Array(2 * VL); for (let c = 0; c < 2; c++) for (let i = 0; i < VL; i++) x[c * VL + i] = r(c, a - VM + i);
+      const x = new Float32Array(2 * VL); for (let c = 0; c < 2; c++) for (let i = Math.max(0, VM - a), z = Math.min(VL, n - a + VM); i < z; i++) x[c * VL + i] = t[c][a - VM + i];
       const y = await pide(red, { red: 'vientos', e: { x: [x, [2, VL]], pico: [new Float32Array([pico * 80]), []] } }, [x.buffer]), k = Math.min(VL - 2 * VM, b0 - a);
       for (let c = 0; c < 2; c++) for (let i = 0; i < k; i++) o[c][a + i] = Math.max(-1, Math.min(1, y[c * VL + VM + i] * Math.min(1, Math.min(a + i - a0, b0 - a - i) / 4410))) * 32767; // entra y sale sin chasquidos
       hecho += k; postMessage({ fase: 'vientos', p: hecho / total });

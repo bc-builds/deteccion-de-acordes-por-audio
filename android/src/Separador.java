@@ -27,14 +27,17 @@ class Separador {
   static class Parado extends Exception { }
 
   static final int N = 4096, HOP = 1024, NN = N / 2 + 1;
-  static final double[] COS = new double[N / 2], SIN = new double[N / 2];
+  static final double[][] GIROS = new double[5][]; // los de cada pasada de la FFT, seguidos en memoria: w, w² y w³
   static final float[] WIN = new float[N];
   static final int[] REV = new int[N];
   static {
     for (int i = 0; i < N; i++) {
       WIN[i] = (float) (.5 - .5 * Math.cos(2 * Math.PI * i / N));
       REV[i] = REV[i >> 1] >> 1 | ((i & 1) != 0 ? N >> 1 : 0);
-      if (i < N / 2) { COS[i] = Math.cos(2 * Math.PI * i / N); SIN[i] = -Math.sin(2 * Math.PI * i / N); }
+    }
+    for (int p = 0, h = 4; h < N; h *= 4, p++) {
+      double[] g = GIROS[p] = new double[6 * h];
+      for (int i = 0; i < g.length; i++) { double t = -2 * Math.PI * (i / 6) * (i % 6 / 2 + 1) / (4 * h); g[i] = (i & 1) == 1 ? Math.sin(t) : Math.cos(t); }
     }
   }
 
@@ -55,20 +58,28 @@ class Separador {
     this.avance = avance;
   }
 
+  /** FFT de 4096 puntos, de cuatro en cuatro. */
   static void fft(double[] re, double[] im) {
     for (int i = 0; i < N; i++) {
       int j = REV[i];
       if (i < j) { double t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
     }
-    for (int h = 1; h < N; h <<= 1) {
-      int st = N / 2 / h;
-      for (int k = 0; k < h; k++) {
-        double wr = COS[k * st], wi = SIN[k * st];
-        for (int a = k; a < N; a += 2 * h) {
-          int b = a + h;
-          double xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
-          re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
-        }
+    for (int a = 0; a < N; a += 4) {
+      double ar = re[a] + re[a + 1], ai = im[a] + im[a + 1], br = re[a] - re[a + 1], bi = im[a] - im[a + 1];
+      double cr = re[a + 2] + re[a + 3], ci = im[a + 2] + im[a + 3], dr = re[a + 2] - re[a + 3], di = im[a + 2] - im[a + 3];
+      re[a] = ar + cr; im[a] = ai + ci; re[a + 2] = ar - cr; im[a + 2] = ai - ci;
+      re[a + 1] = br + di; im[a + 1] = bi - dr; re[a + 3] = br - di; im[a + 3] = bi + dr;
+    }
+    for (int p = 0, h = 4; h < N; h *= 4, p++) {
+      double[] G = GIROS[p];
+      for (int b = 0; b < N; b += 4 * h) for (int k = 0, g = 0; k < h; k++, g += 6) {
+        int a = b + k, c = a + h, d = c + h, e = d + h;
+        double pr = re[c] * G[g + 2] - im[c] * G[g + 3], pi = re[c] * G[g + 3] + im[c] * G[g + 2];
+        double qr = re[d] * G[g] - im[d] * G[g + 1], qi = re[d] * G[g + 1] + im[d] * G[g];
+        double sr = re[e] * G[g + 4] - im[e] * G[g + 5], si = re[e] * G[g + 5] + im[e] * G[g + 4];
+        double ar = re[a] + pr, ai = im[a] + pi, br = re[a] - pr, bi = im[a] - pi, cr = qr + sr, ci = qi + si, dr = qr - sr, di = qi - si;
+        re[a] = ar + cr; im[a] = ai + ci; re[d] = ar - cr; im[d] = ai - ci;
+        re[c] = br + di; im[c] = bi - dr; re[e] = br - di; im[e] = bi + dr;
       }
     }
   }
@@ -122,7 +133,10 @@ class Separador {
   /** Lee muestras desde la posición a; fuera de la canción hay silencio. */
   void lee(float[] l, float[] r, int a) { lee(izq, der, l, r, a); }
 
+  /** Se puede llamar desde varios hilos: cada lectura lleva su propia posición. */
   void lee(ShortBuffer izq, ShortBuffer der, float[] l, float[] r, int a) {
+    izq = izq.duplicate();
+    der = der.duplicate();
     int k0 = Math.max(0, -a), k1 = Math.min(l.length, n - a);
     java.util.Arrays.fill(l, 0);
     java.util.Arrays.fill(r, 0);
@@ -254,7 +268,7 @@ class Separador {
     final int B = DF * DT;
     final double R64 = Math.sqrt(N);
     float[] l = new float[L], r = new float[L];
-    synchronized (this) { lee(l, r, t.a); }
+    lee(l, r, t.a);
     int c = Math.min(L, n - t.a);
     float pico = 0;
     float[] x = t.x = new float[2 * L];
@@ -357,50 +371,77 @@ class Separador {
 
   static float alto(float[] v) { float m = 0; for (float x : v) m = Math.max(m, x); return m; }
 
+  /** Lee un tramo de la mezcla (-2), de lo que sobra al quitar las pistas (-1) o de una pista. */
+  void tramo(List<ShortBuffer[]> todas, int p, float[] l, float[] r, int a) {
+    if (p == -2) lee(l, r, a); else if (p == -1) resta(todas, l, r, a); else lee(todas.get(p)[0], todas.get(p)[1], l, r, a);
+  }
+
   void oye() throws Exception {
     OrtEnvironment env = OrtEnvironment.getEnvironment();
     List<ShortBuffer[]> todas = new ArrayList<>();
     for (String p : PISTAS) todas.add(mapa(new File(carpeta, p + ".pcm"), n, false));
     StringBuilder j = new StringBuilder("{");
-    FloatBuffer xb = directo(OIDO);
-    try (OrtSession s = abre(env, "instrumentos.onnx", Math.min(4, nucleos)); OnnxTensor tx = OnnxTensor.createTensor(env, xb, new long[]{OIDO})) {
-      float[] l = new float[OIDO], r = new float[OIDO];
+    // la red es pequeña: cunde más escuchar varios tramos a la vez, cada uno con un núcleo, que repartir cada tramo
+    int manos = Math.max(1, Math.min(4, nucleos)), tramos = (n + VENTANAS * MEDIO - 1) / (VENTANAS * MEDIO);
+    java.util.concurrent.ExecutorService obra = java.util.concurrent.Executors.newFixedThreadPool(manos);
+    try (OrtSession s = abre(env, "instrumentos.onnx", 1)) {
       float ref = 0; // lo más alto de la mezcla
-      for (int p = -2; p < PISTAS.length; p++) {
+      for (int p0 = -2; p0 < PISTAS.length; p0++) {
         mira();
+        final int p = p0;
         // primero el volumen, de medio en medio segundo; luego se escucha con el volumen igualado
-        float[] nivel = new float[(n + MEDIO - 1) / MEDIO];
-        float pico = 1e-5f;
-        StringBuilder cl = new StringBuilder();
-        for (int vuelta = 0; vuelta < (p == -2 ? 1 : 2); vuelta++) for (int a = 0, w = 0; a < n; a += VENTANAS * MEDIO) {
-          if (p == -2) lee(l, r, a); else if (p == -1) resta(todas, l, r, a); else lee(todas.get(p)[0], todas.get(p)[1], l, r, a);
-          if (vuelta == 0) {
-            for (int k = 0; k < VENTANAS && w < nivel.length; k++, w++) {
-              double e = 0;
-              for (int i = k * MEDIO; i < (k + 1) * MEDIO; i++) { e += l[i] * l[i] + r[i] * r[i]; pico = Math.max(pico, Math.max(Math.abs(l[i]), Math.abs(r[i]))); }
-              nivel[w] = (float) Math.sqrt(e / MEDIO / 2);
-            }
-          } else if (alto(nivel) > ref * .02f) {
-            for (int i = 0; i < OIDO; i++) l[i] = (l[i] + r[i]) * .35f / pico;
-            xb.clear(); xb.put(l); xb.clear();
-            try (OrtSession.Result q = s.run(Collections.singletonMap("x", tx))) {
-              float[][] y = (float[][]) q.get(0).getValue();
-              for (int k = 0; k < VENTANAS && w < nivel.length; k++, w++) {
-                cl.append(w > 0 ? ",[" : "[");
-                for (int i = 0; i < y[k].length; i++) cl.append(i > 0 ? "," : "").append(Math.round(y[k][i] * 100));
-                cl.append("]");
-              }
+        final float[] nivel = new float[(n + MEDIO - 1) / MEDIO], picos = new float[tramos];
+        final String[] oido = new String[tramos];
+        reparte(obra, manos, tramos, (q, l, r) -> {
+          tramo(todas, p, l, r, q * VENTANAS * MEDIO);
+          for (int k = 0, w = q * VENTANAS; k < VENTANAS && w < nivel.length; k++, w++) {
+            double e = 0;
+            for (int i = k * MEDIO; i < (k + 1) * MEDIO; i++) { e += l[i] * l[i] + r[i] * r[i]; picos[q] = Math.max(picos[q], Math.max(Math.abs(l[i]), Math.abs(r[i]))); }
+            nivel[w] = (float) Math.sqrt(e / MEDIO / 2);
+          }
+        });
+        final float pico = Math.max(1e-5f, alto(picos));
+        if (p == -2) ref = alto(nivel);
+        else if (alto(nivel) > ref * .02f) reparte(obra, manos, tramos, (q, l, r) -> {
+          tramo(todas, p, l, r, q * VENTANAS * MEDIO);
+          for (int i = 0; i < OIDO; i++) l[i] = (l[i] + r[i]) * .35f / pico;
+          FloatBuffer xb = directo(OIDO);
+          xb.put(l); xb.clear();
+          StringBuilder cl = new StringBuilder();
+          try (OnnxTensor tx = OnnxTensor.createTensor(env, xb, new long[]{OIDO}); OrtSession.Result o = s.run(Collections.singletonMap("x", tx))) {
+            float[][] y = (float[][]) o.get(0).getValue();
+            for (int k = 0, w = q * VENTANAS; k < VENTANAS && w < nivel.length; k++, w++) {
+              cl.append(w > 0 ? ",[" : "[");
+              for (int i = 0; i < y[k].length; i++) cl.append(i > 0 ? "," : "").append(Math.round(y[k][i] * 100));
+              cl.append("]");
             }
           }
-        }
-        if (p == -2) ref = alto(nivel);
-        else j.append(",");
+          oido[q] = cl.toString();
+        });
+        if (p > -2) j.append(",");
         j.append("\"").append(p == -2 ? "mezcla" : p == -1 ? "resto" : PISTAS[p]).append("\":{\"nivel\":[");
         for (int i = 0; i < nivel.length; i++) j.append(i > 0 ? "," : "").append(String.format(java.util.Locale.ROOT, "%.6f", nivel[i]));
-        j.append("],\"oido\":[").append(cl).append("]}");
+        j.append("],\"oido\":[");
+        for (String c : oido) if (c != null) j.append(c);
+        j.append("]}");
       }
-    }
+    } finally { obra.shutdownNow(); }
     try (java.io.FileOutputStream o = new java.io.FileOutputStream(new File(carpeta, "oido.json"))) { o.write(j.append("}").toString().getBytes("UTF-8")); }
+  }
+
+  interface Tramo { void haz(int q, float[] l, float[] r) throws Exception; }
+
+  /** Hace todos los tramos entre varios hilos, cada uno con sus propias muestras, y espera a que acaben todos. */
+  void reparte(java.util.concurrent.ExecutorService obra, int manos, int tramos, Tramo t) throws Exception {
+    java.util.concurrent.atomic.AtomicInteger sig = new java.util.concurrent.atomic.AtomicInteger();
+    List<Future<?>> van = new ArrayList<>();
+    for (int m = 0; m < manos; m++) van.add(obra.submit(tarea(() -> {
+      float[] l = new float[OIDO], r = new float[OIDO];
+      for (int q; (q = sig.getAndIncrement()) < tramos; ) { mira(); t.haz(q, l, r); }
+    })));
+    Exception mal = null;
+    for (Future<?> f : van) try { espera(f); } catch (Exception e) { mal = e; } // ninguno puede seguir usando la red cuando se cierre
+    if (mal != null) throw mal;
   }
 
   // ---- Vientos: solo en los tramos donde suenan ----

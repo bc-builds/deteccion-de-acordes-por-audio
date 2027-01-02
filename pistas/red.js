@@ -1,12 +1,12 @@
 // Ejecuta las redes: Demucs, que va por etapas, y las sueltas (reconocer instrumentos y sacar los vientos).
-import * as ort from './ort.mjs';
-const redes = {}; let hilos = 0;
+// El motor es el del navegador, o el nativo si lo pone escritorio/motor.js
+const redes = {}; let ort, hilos;
 onmessage = async ({ data: d }) => {
   try {
     if (d.modelos) {
-      if (!hilos) { ort.env.wasm.wasmBinary = d.wasm; ort.env.wasm.numThreads = hilos = d.hilos; }
+      if (!ort) { ort = self.ort || await import('./ort.mjs'); hilos = d.hilos; if (!self.ort) { ort.env.wasm.wasmBinary = d.wasm; ort.env.wasm.numThreads = hilos; } }
       for (const k in redes) if (d.solo) { await redes[k].release(); delete redes[k]; }
-      for (const p in d.modelos) redes[p] = await ort.InferenceSession.create(d.modelos[p], { executionProviders: ['wasm'], enableCpuMemArena: false, enableMemPattern: false });
+      for (const p in d.modelos) redes[p] = await ort.InferenceSession.create(d.modelos[p], { executionProviders: [self.ort ? 'cpu' : 'wasm'], ...self.ort && { intraOpNumThreads: hilos }, enableCpuMemArena: false, enableMemPattern: false });
       postMessage({});
     } else if (d.esp) {
       // Demucs va por etapas: cada una recibe lo que dejaron las anteriores, y lo que ya no hace falta se suelta

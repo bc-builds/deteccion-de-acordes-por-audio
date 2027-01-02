@@ -38,6 +38,8 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
   await p.click('#t-pistas'); const t = Date.now(); await p.click('#split');
   await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 120000 });
   console.log('OK: separa las pistas en', (Date.now() - t) / 1000, 's, varios hilos:', await p.evaluate(() => crossOriginIsolated));
+  if (!await p.evaluate(() => conMotor())) throw new Error('El motor nativo no funciona: ha separado con el del navegador');
+  console.log('OK: con el motor nativo');
   await p.screenshot({ path: process.platform === 'darwin' ? 'mac.png' : 'windows.png' });
   await p.waitForFunction(() => /guardada/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
   await p.click('#wav');

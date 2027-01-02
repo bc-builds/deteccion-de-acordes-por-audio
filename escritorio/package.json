@@ -18,11 +18,18 @@
       "main.js",
       "mac.js",
       "preload.js",
+      "motor.js",
       "index.html",
-      "pistas/**"
+      "pistas/**",
+      "!node_modules/onnxruntime-node/bin/napi-v3/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v3/win32/arm64/**"
     ],
     "win": {
-      "executableName": "mozart"
+      "executableName": "mozart",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v3/darwin/**",
+        "!node_modules/onnxruntime-node/bin/napi-v3/win32/x64/DirectML.dll"
+      ]
     },
     "nsis": {
       "oneClick": true,
@@ -38,7 +45,11 @@
         "CFBundleDevelopmentRegion": "es",
         "NSMicrophoneUsageDescription": "Mozart escucha la canción por el micro para sacar los acordes y para grabar tus pistas.",
         "NSDownloadsFolderUsageDescription": "Mozart guarda las pistas en la carpeta Mozart de Descargas."
-      }
+      },
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v3/win32/**"
+      ],
+      "x64ArchFiles": "**/onnxruntime-node/**"
     },
     "dmg": {
       "artifactName": "Mozart-Mac.${ext}",
@@ -71,10 +82,14 @@
       "provider": "github",
       "owner": "bc-builds",
       "repo": "deteccion-de-acordes-por-audio"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/bin/napi-v3/**"
+    ]
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "onnxruntime-node": "1.19.2"
   },
   "devDependencies": {
     "electron": "^45.8.3",
