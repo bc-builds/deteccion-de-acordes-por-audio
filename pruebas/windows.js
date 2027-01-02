@@ -12,6 +12,7 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
     if (paginas.some(x => x.url === 'app://mozart/')) p = (await chromium.connectOverCDP(`http://127.0.0.1:${PUERTO}`)).contexts()[0].pages()[0];
   }
   if (!p) throw new Error('La ventana no se abre');
+  p.on('console', m => { if (m.type() === 'error') console.log('Página:', m.text()); });
   // Playwright desvía las descargas a su carpeta; aquí interesa ver dónde las deja la app
   await (await p.context().browser().newBrowserCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'default' });
   await p.waitForFunction(() => document.getElementById('key').textContent === 'Tonalidad: Sol mayor', null, { timeout: 60000 });
@@ -38,6 +39,8 @@ const PUERTO = 9333, espera = ms => new Promise(r => setTimeout(r, ms));
   await p.click('#t-pistas'); const t = Date.now(); await p.click('#split');
   await p.waitForFunction(() => !document.getElementById('mixw').hidden, null, { timeout: 120000 });
   console.log('OK: separa las pistas en', (Date.now() - t) / 1000, 's, varios hilos:', await p.evaluate(() => crossOriginIsolated));
+  if (!await p.evaluate(() => conMotor())) throw new Error('El motor nativo no funciona: ha separado con el del navegador');
+  console.log('OK: con el motor nativo');
   await p.screenshot({ path: process.platform === 'darwin' ? 'mac.png' : 'windows.png' });
   await p.waitForFunction(() => /guardada/.test(document.getElementById('msg').textContent), null, { timeout: 30000 });
   await p.click('#wav');

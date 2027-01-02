@@ -130,6 +130,7 @@ public class MainActivity extends Activity {
     OutputStream entra;
     Separador sep;
     Thread hilo;
+    java.util.concurrent.FutureTask<Void> copias; // los modelos se van sacando del APK mientras entra la canción
     volatile String estado = "";
     int vez;
 
@@ -153,14 +154,23 @@ public class MainActivity extends Activity {
       carpeta = new File(getCacheDir(), "sep-" + System.nanoTime());
       if (!carpeta.mkdirs()) throw new IOException("sin sitio");
       entra = new java.io.BufferedOutputStream(new FileOutputStream(new File(carpeta, "entrada.pcm")));
+      final File c = carpeta;
+      copias = new java.util.concurrent.FutureTask<>(() -> {
+        for (String n : getAssets().list("pistas")) if (n.startsWith("demucs") || n.startsWith("instrumentos")) copia("pistas/" + n, new File(c, n));
+        return null;
+      });
+      new Thread(copias).start();
     }
 
     void empieza() throws IOException {
       entra.close();
       entra = null;
       haz("oido", () -> {
-        for (String n : getAssets().list("pistas")) if (n.startsWith("demucs") || n.startsWith("instrumentos")) copia("pistas/" + n, new File(sep.modelos, n));
+        Separador.espera(copias);
+        // cuántos núcleos van mejor en este móvil se mide una vez y se recuerda
+        if (Separador.mejorHilos == 0) Separador.mejorHilos = getSharedPreferences("app", 0).getInt("hilos", 0);
         sep.separa();
+        if (Separador.mejorHilos > 0) getSharedPreferences("app", 0).edit().putInt("hilos", Separador.mejorHilos).apply();
       });
     }
 

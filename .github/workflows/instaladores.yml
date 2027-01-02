@@ -24,6 +24,11 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
         working-directory: escritorio
+      - name: Lo que el motor nativo necesita de Visual C++, por si el ordenador no lo tiene
+        run: |
+          D=$(ls -d "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | tail -1)
+          cp "$D"/{msvcp140,msvcp140_1,vcruntime140,vcruntime140_1}.dll node_modules/onnxruntime-node/bin/napi-v3/win32/x64/
+        working-directory: escritorio
       - run: npm version 1.0.${{ github.run_number }} --no-git-tag-version && npm run instalador
         working-directory: escritorio
       - name: Instala y prueba
